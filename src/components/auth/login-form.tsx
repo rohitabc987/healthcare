@@ -155,18 +155,18 @@ export function LoginForm({
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 py-12">
+    <div className="hero-ambient flex min-h-screen flex-col items-center justify-center px-4 py-12">
       <div id="firebase-recaptcha-container" />
       <BrandLogo />
       <div className="mt-8 grid w-full max-w-4xl gap-6 lg:grid-cols-12">
-        <Card className="lg:col-span-6">
-          <CardContent className="p-7">
-            <h1 className="text-xl font-bold text-slate-900">
+        <Card className="rounded-3xl lg:col-span-6">
+          <CardContent className="p-8">
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-950">
               Sign in with Mobile Number
             </h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Passwordless OTP login powered by{" "}
-              {useFirebasePhoneAuth ? "Firebase Phone Auth" : "Demo OTP (Firebase ready)"}.
+            <p className="mt-1.5 text-sm text-slate-600">
+              No passwords to remember. We&apos;ll send a quick 6-digit OTP
+              {useFirebasePhoneAuth ? " via SMS." : " (Demo Mode active)."}
             </p>
 
             {step === "phone" ? (

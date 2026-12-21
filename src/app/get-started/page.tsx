@@ -37,7 +37,7 @@ export default function GetStartedPage() {
     clinicName: "",
     ownerName: "",
     specialization: "General Medicine",
-    city: "Kanpur",
+    city: "",
     state: "Uttar Pradesh",
     address: "",
     phone: "",
@@ -105,11 +105,11 @@ export default function GetStartedPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 py-12">
+    <div className="hero-ambient flex min-h-screen flex-col items-center justify-center px-4 py-12">
       <div id="register-recaptcha-container" />
       <BrandLogo />
-      <Card className="mt-8 w-full max-w-2xl">
-        <CardContent className="p-7">
+      <Card className="mt-8 w-full max-w-2xl rounded-3xl">
+        <CardContent className="p-8">
           <h1 className="text-2xl font-bold text-slate-900">
             Register your clinic on {APP_BRAND.name}
           </h1>
@@ -170,7 +170,7 @@ export default function GetStartedPage() {
                 <Input
                   id="city"
                   required
-                  placeholder="Kanpur"
+                  placeholder="Your city"
                   value={form.city}
                   onChange={(e) => setForm({ ...form, city: e.target.value })}
                 />

@@ -9,3 +9,6 @@ npm-debug.log*
 *.tsbuildinfo
 next-env.d.ts
 coverage
+*-firebase-adminsdk-*.json
+service-account*.json
+google-services.json

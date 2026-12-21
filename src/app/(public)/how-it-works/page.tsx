@@ -1,69 +1,93 @@
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { APP_BRAND } from "@/lib/constants";
 
 const WORKFLOW = [
   {
     step: "1",
-    title: "Clinic registers & gets its unique QR code",
-    desc: `A clinic signs up on ${APP_BRAND.name}, adds its doctors and receptionists, and downloads a unique clinic-coded WhatsApp QR standee.`,
+    title: "Your clinic signs up & prints a QR code",
+    desc: `Register your clinic on ${APP_BRAND.name} using your mobile number. Download your unique QR standee and place it at reception.`,
   },
   {
     step: "2",
-    title: "Patient scans the clinic QR code",
-    desc: `After visiting the clinic, the patient scans the QR code. WhatsApp opens with a prefilled message containing the clinic's secure identifier.`,
+    title: "Patient scans the QR code after their visit",
+    desc: "They simply point their phone camera at the QR code. WhatsApp opens with a ready-made message for your clinic.",
   },
   {
     step: "3",
-    title: "Explicit confirmation & isolated registration",
-    desc: "The platform identifies the clinic from the verified clinic code, asks the patient to confirm the association, and stores consent separately for that clinic.",
+    title: "Patient confirms connecting with your clinic",
+    desc: "We ask the patient to confirm before saving their permission. One clinic’s patients are never mixed with another clinic’s.",
   },
   {
     step: "4",
-    title: "Reception handles inbox & appointments",
-    desc: "Messages arrive live in the clinic's 3-panel WhatsApp inbox. Receptionists reply, register details, and book conflict-free appointments.",
+    title: "Reception replies & books appointments",
+    desc: "Messages appear live inside your shared clinic inbox. Staff can reply and book time slots with automatic overlap checks.",
   },
   {
     step: "5",
-    title: "Doctor records follow-up date",
-    desc: "Post-consultation, the doctor sets a follow-up date. A reminder job queues an approved template message subject to patient WhatsApp consent.",
+    title: "Polite follow-up reminders go out on time",
+    desc: "When the doctor sets a follow-up date, the platform schedules a gentle WhatsApp reminder — skipped automatically if the patient replied STOP.",
   },
   {
     step: "6",
-    title: "Diagnostic & pharmacy coordination",
-    desc: "When needed, clinics coordinate diagnostic test bookings or verified prescription-based medicine requests with approved local partners.",
+    title: "Optional lab tests & prescription orders",
+    desc: "When needed, clinics help patients request home blood tests or prescription-verified medicine orders from approved local partners.",
   },
 ];
 
 export default function HowItWorksPage() {
   return (
-    <div className="mx-auto max-w-5xl px-4 py-14 sm:px-6 lg:px-8">
-      <p className="text-xs font-semibold uppercase tracking-wider text-sky-700">
-        How It Works
-      </p>
-      <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-        Built around WhatsApp — the tool your patients already trust
-      </h1>
-      <div className="mt-10 space-y-4">
-        {WORKFLOW.map((item) => (
-          <div
-            key={item.step}
-            className="flex gap-4 rounded-xl border border-slate-200 bg-white p-6"
-          >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sky-700 text-sm font-bold text-white">
-              {item.step}
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">{item.title}</h2>
-              <p className="mt-1 text-sm leading-relaxed text-slate-600">{item.desc}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="mt-10 flex gap-3">
-        <Link href="/get-started"><Button size="lg">Get Started as a Clinic</Button></Link>
-        <Link href="/login"><Button variant="outline" size="lg">Try Demo Workspace</Button></Link>
-      </div>
+    <div>
+      <section className="hero-ambient border-b border-slate-100 py-16 sm:py-20">
+        <div className="mx-auto max-w-4xl px-4 text-center sm:px-6 lg:px-8">
+          <span className="inline-flex rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-xs font-semibold text-blue-700">
+            How It Works
+          </span>
+          <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-slate-950 sm:text-5xl">
+            From walk-in to follow-up in{" "}
+            <span className="text-blue-600">6 simple steps.</span>
+          </h1>
+          <p className="mx-auto mt-4 max-w-2xl text-base text-slate-600 sm:text-lg">
+            No complex software training. Everything works around WhatsApp — the app your patients already trust.
+          </p>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-4xl px-4 py-16 sm:px-6 lg:px-8">
+        <ol className="space-y-4">
+          {WORKFLOW.map((item) => (
+            <li
+              key={item.step}
+              className="flex gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)]"
+            >
+              <span
+                aria-hidden="true"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-bold text-white"
+              >
+                {item.step}
+              </span>
+              <div>
+                <h2 className="text-base font-bold text-slate-950">{item.title}</h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{item.desc}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <div className="mt-10 flex flex-wrap justify-center gap-3">
+          <Link href="/get-started">
+            <Button size="lg">
+              Start free for your clinic
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </Link>
+          <Link href="/login">
+            <Button variant="outline" size="lg">
+              Try Demo Workspace
+            </Button>
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }

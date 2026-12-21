@@ -102,25 +102,27 @@ export function DashboardShell({
               ? pathname === "/dashboard"
               : pathname.startsWith(item.href);
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={() => setMobileOpen(false)}
-              className={cn(
-                "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-                isActive
-                  ? "bg-sky-50 text-sky-800"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              )}
-            >
-              <item.icon
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={isActive ? "page" : undefined}
+                onClick={() => setMobileOpen(false)}
                 className={cn(
-                  "h-4 w-4 shrink-0",
-                  isActive ? "text-sky-700" : "text-slate-400"
+                  "flex min-h-[42px] items-center gap-3 rounded-xl px-3.5 py-2 text-sm font-medium transition-colors",
+                  isActive
+                    ? "bg-blue-50 text-blue-700"
+                    : "text-slate-700 hover:bg-slate-100 hover:text-slate-950"
                 )}
-              />
-              <span>{item.label}</span>
-            </Link>
+              >
+                <item.icon
+                  aria-hidden="true"
+                  className={cn(
+                    "h-4 w-4 shrink-0",
+                    isActive ? "text-blue-600" : "text-slate-500"
+                  )}
+                />
+                <span>{item.label}</span>
+              </Link>
           );
         })}
 

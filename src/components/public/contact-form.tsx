@@ -13,7 +13,7 @@ export function ContactForm() {
   const [form, setForm] = React.useState({
     name: "",
     clinicName: "",
-    city: "Kanpur",
+    city: "",
     phone: "",
     email: "",
     message: "",
@@ -38,7 +38,7 @@ export function ContactForm() {
       setForm({
         name: "",
         clinicName: "",
-        city: "Kanpur",
+        city: "",
         phone: "",
         email: "",
         message: "",
@@ -110,7 +110,7 @@ export function ContactForm() {
           <Label htmlFor="contact-city">City</Label>
           <Input
             id="contact-city"
-            placeholder="Kanpur, Varanasi..."
+            placeholder="Your city"
             value={form.city}
             onChange={(e) => setForm({ ...form, city: e.target.value })}
           />

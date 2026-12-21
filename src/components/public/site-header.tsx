@@ -6,82 +6,106 @@ import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import { BrandLogo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
-import { PUBLIC_NAV_LINKS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+
+const CLEAN_NAV_LINKS = [
+  { href: "/for-clinics", label: "For Clinics" },
+  { href: "/for-patients", label: "For Patients" },
+  { href: "/services", label: "Tests & Medicines" },
+  { href: "/how-it-works", label: "How It Works" },
+  { href: "/about", label: "About" },
+  { href: "/contact", label: "Contact" },
+] as const;
 
 export function SiteHeader() {
   const pathname = usePathname();
   const [open, setOpen] = React.useState(false);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-md">
+      <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <BrandLogo />
 
-        <nav className="hidden items-center gap-1 lg:flex">
-          {PUBLIC_NAV_LINKS.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className={cn(
-                "rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                pathname === link.href
-                  ? "bg-sky-50 text-sky-800"
-                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-              )}
-            >
-              {link.label}
-            </Link>
-          ))}
+        <nav aria-label="Main navigation" className="hidden items-center gap-1 lg:flex">
+          {CLEAN_NAV_LINKS.map((link) => {
+            const active = pathname === link.href;
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "rounded-full px-3.5 py-2 text-sm font-medium transition-colors",
+                  active
+                    ? "bg-blue-50 text-blue-700"
+                    : "text-slate-700 hover:bg-slate-100 hover:text-slate-950"
+                )}
+              >
+                {link.label}
+              </Link>
+            );
+          })}
         </nav>
 
-        <div className="hidden items-center gap-2.5 lg:flex">
+        <div className="hidden items-center gap-2 lg:flex">
           <Link href="/login">
-            <Button variant="ghost" size="sm">
+            <Button variant="ghost" size="sm" className="text-sm font-medium text-slate-700">
               Login
             </Button>
           </Link>
           <Link href="/get-started">
-            <Button size="sm">Get Started</Button>
+            <Button size="md">Start Free</Button>
           </Link>
         </div>
 
         <button
-          className="rounded-lg p-2 text-slate-700 hover:bg-slate-100 lg:hidden"
+          type="button"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-full text-slate-800 hover:bg-slate-100 lg:hidden"
           onClick={() => setOpen((v) => !v)}
-          aria-label="Toggle navigation menu"
+          aria-expanded={open}
+          aria-controls="mobile-main-menu"
+          aria-label={open ? "Close navigation menu" : "Open navigation menu"}
         >
           {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
       </div>
 
       {open && (
-        <div className="border-t border-slate-200 bg-white px-4 py-4 lg:hidden">
-          <nav className="flex flex-col gap-1">
-            {PUBLIC_NAV_LINKS.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                onClick={() => setOpen(false)}
-                className={cn(
-                  "rounded-lg px-3 py-2.5 text-sm font-medium",
-                  pathname === link.href
-                    ? "bg-sky-50 text-sky-800"
-                    : "text-slate-700 hover:bg-slate-50"
-                )}
-              >
-                {link.label}
-              </Link>
-            ))}
+        <div
+          id="mobile-main-menu"
+          className="border-t border-slate-200 bg-white px-4 py-4 shadow-lg lg:hidden"
+        >
+          <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
+            {CLEAN_NAV_LINKS.map((link) => {
+              const active = pathname === link.href;
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setOpen(false)}
+                  className={cn(
+                    "flex min-h-[44px] items-center rounded-xl px-4 text-sm font-medium",
+                    active
+                      ? "bg-blue-50 text-blue-700"
+                      : "text-slate-800 hover:bg-slate-50"
+                  )}
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
           </nav>
-          <div className="mt-4 flex gap-2 border-t border-slate-100 pt-4">
+          <div className="mt-4 flex flex-col gap-2.5 border-t border-slate-100 pt-4 sm:flex-row">
             <Link href="/login" className="flex-1" onClick={() => setOpen(false)}>
-              <Button variant="outline" className="w-full">
-                Login
+              <Button variant="outline" size="lg" className="w-full">
+                Login with Mobile OTP
               </Button>
             </Link>
             <Link href="/get-started" className="flex-1" onClick={() => setOpen(false)}>
-              <Button className="w-full">Get Started</Button>
+              <Button size="lg" className="w-full">
+                Start Free for Clinic
+              </Button>
             </Link>
           </div>
         </div>

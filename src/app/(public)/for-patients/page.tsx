@@ -1,47 +1,88 @@
 import Link from "next/link";
-import { Bell, CheckCircle2, Lock, MessageCircle, ShieldCheck, Smartphone } from "lucide-react";
+import {
+  Bell,
+  CheckCircle2,
+  Lock,
+  MessageCircle,
+  ShieldCheck,
+  Smartphone,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { APP_BRAND } from "@/lib/constants";
+
+const ITEMS = [
+  {
+    icon: Smartphone,
+    title: "No App to Download",
+    desc: "Just scan your clinic’s QR code and message them directly on WhatsApp.",
+  },
+  {
+    icon: MessageCircle,
+    title: "Quick Replies from Clinic",
+    desc: "Ask about clinic timings, doctor availability, or changing your visit time in one chat.",
+  },
+  {
+    icon: Bell,
+    title: "Helpful Visit Reminders",
+    desc: "Get a polite WhatsApp reminder before your scheduled follow-up visit.",
+  },
+  {
+    icon: Lock,
+    title: "You Control Your Permission",
+    desc: "Only connect with clinics you approve. Reply STOP anytime to pause WhatsApp messages.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Verified Labs & Pharmacies",
+    desc: "Coordinate home blood tests or prescription medicines through checked local partners.",
+  },
+  {
+    icon: CheckCircle2,
+    title: "Optional Patient Portal",
+    desc: "Want to check your appointments online? Sign in simply with your mobile number + OTP.",
+  },
+];
 
 export default function ForPatientsPage() {
-  const items = [
-    { icon: Smartphone, title: "No Compulsory App Download", desc: "Connect with your clinic directly on WhatsApp by scanning their reception QR code." },
-    { icon: MessageCircle, title: "Easy Clinic Communication", desc: "Ask about clinic timings, appointment slots, or rescheduling right from your chat." },
-    { icon: Bell, title: "Helpful Follow-up Reminders", desc: "Receive generic administrative reminders when your doctor schedules a follow-up visit." },
-    { icon: Lock, title: "Privacy & Consent Control", desc: "Confirm each clinic association explicitly. Reply STOP anytime to withdraw WhatsApp consent." },
-    { icon: ShieldCheck, title: "Verified Care Partners", desc: "Request lab home collection or prescription fulfilment through approved local partners." },
-    { icon: CheckCircle2, title: "Optional Patient Portal", desc: "View your own appointments, linked clinics, and communication preferences online." },
-  ];
-
   return (
-    <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-      <div className="max-w-3xl">
-        <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">For Patients</p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-          Stay connected with your trusted clinic on WhatsApp
-        </h1>
-        <p className="mt-4 text-base text-slate-600">
-          {APP_BRAND.name} makes coordinating appointments, follow-up reminders, diagnostic tests, and prescription orders simple and transparent — while keeping sensitive medical information protected.
-        </p>
-        <div className="mt-6">
-          <Link href="/login"><Button variant="secondary">Open Optional Patient Portal</Button></Link>
+    <div>
+      <section className="hero-ambient border-b border-slate-100 py-16 sm:py-20">
+        <div className="mx-auto max-w-4xl px-4 text-center sm:px-6 lg:px-8">
+          <span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1 text-xs font-semibold text-emerald-700">
+            For Patients &amp; Families
+          </span>
+          <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-slate-950 sm:text-5xl">
+            Stay connected with your doctor{" "}
+            <span className="text-blue-600">on WhatsApp.</span>
+          </h1>
+          <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
+            No confusing apps or passwords. Just clear reminders, easy appointment requests, and safe access to local labs and pharmacies.
+          </p>
+          <div className="mt-8">
+            <Link href="/login">
+              <Button variant="secondary" size="lg">
+                Open Optional Patient Portal
+              </Button>
+            </Link>
+          </div>
         </div>
-      </div>
+      </section>
 
-      <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {items.map((item) => (
-          <Card key={item.title}>
-            <CardContent className="p-6">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
-                <item.icon className="h-5 w-5" />
-              </div>
-              <h2 className="mt-4 text-base font-semibold text-slate-900">{item.title}</h2>
-              <p className="mt-2 text-sm text-slate-600">{item.desc}</p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {ITEMS.map((item) => (
+            <Card key={item.title} className="transition-shadow hover:shadow-md">
+              <CardContent className="p-7">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                  <item.icon className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <h2 className="mt-4 text-base font-bold text-slate-950">{item.title}</h2>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.desc}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

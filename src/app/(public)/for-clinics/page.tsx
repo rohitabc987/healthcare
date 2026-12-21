@@ -1,48 +1,96 @@
 import Link from "next/link";
-import { CalendarCheck, BarChart3, MessageSquare, QrCode, Shield, Users } from "lucide-react";
+import {
+  ArrowRight,
+  BarChart3,
+  CalendarCheck,
+  MessageSquare,
+  QrCode,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { APP_BRAND } from "@/lib/constants";
 
 const CLINIC_MODULES = [
-  { icon: MessageSquare, title: "WhatsApp Patient Inbox", desc: "A 3-panel reception inbox with search, filters, delivery/read statuses, patient context, and real-time updates." },
-  { icon: QrCode, title: "Unique Clinic QR Code", desc: "Generate and print a clinic-specific QR code that routes patients directly to your clinic workspace." },
-  { icon: Users, title: "Patient Management", desc: "Maintain structured records, visit history, WhatsApp consent status, and authorised exports." },
-  { icon: CalendarCheck, title: "Appointment Scheduling", desc: "Manage daily & weekly doctor schedules with automatic overlap prevention and WhatsApp confirmations." },
-  { icon: Shield, title: "Role-Based Access Control", desc: "Keep clinical follow-up notes and prescriptions restricted to doctors and clinic owners — not receptionists." },
-  { icon: BarChart3, title: "Clinic Analytics", desc: "Track total patients, scheduled vs completed follow-ups, unread chats, lab bookings, and medicine orders." },
+  {
+    icon: MessageSquare,
+    title: "One Shared WhatsApp Inbox",
+    desc: "Stop juggling chats on personal phones. Your reception team replies from one simple screen with read ticks and patient notes.",
+  },
+  {
+    icon: QrCode,
+    title: "Your Clinic’s Own QR Code",
+    desc: "Print a QR standee for your desk. Patients scan it and message your clinic right away — no app download needed.",
+  },
+  {
+    icon: Users,
+    title: "Organized Patient List",
+    desc: "Find any patient by name or mobile number in seconds. View past visits, follow-ups, and WhatsApp permission status.",
+  },
+  {
+    icon: CalendarCheck,
+    title: "No More Double-Bookings",
+    desc: "Set each doctor’s timings once. The calendar blocks overlapping slots automatically and sends polite confirmations.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Private Doctor Notes",
+    desc: "Receptionists only see booking details. Private clinical notes and prescriptions stay visible strictly to doctors and owners.",
+  },
+  {
+    icon: BarChart3,
+    title: "Simple Owner Dashboard",
+    desc: "Check today’s visits, pending follow-ups, unread WhatsApp chats, lab requests, and medicine orders at a glance.",
+  },
 ];
 
 export default function ForClinicsPage() {
   return (
-    <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-      <div className="max-w-3xl">
-        <p className="text-xs font-semibold uppercase tracking-wider text-sky-700">For Clinics & Doctors</p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-          Simple clinic software designed for independent practices
-        </h1>
-        <p className="mt-4 text-base text-slate-600">
-          {APP_BRAND.name} helps clinics in {APP_BRAND.primaryCities.join(", ")} and growing Indian cities maintain organized patient communication after consultation — without complex training for front-desk staff.
-        </p>
-        <div className="mt-6 flex gap-3">
-          <Link href="/get-started"><Button>Register Your Clinic</Button></Link>
-          <Link href="/login"><Button variant="outline">Clinic Login</Button></Link>
+    <div>
+      <section className="hero-ambient border-b border-slate-100 py-16 sm:py-20">
+        <div className="mx-auto max-w-4xl px-4 text-center sm:px-6 lg:px-8">
+          <span className="inline-flex rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-xs font-semibold text-blue-700">
+            For Doctors &amp; Clinics
+          </span>
+          <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-slate-950 sm:text-5xl">
+            Keep your billing software.{" "}
+            <span className="text-blue-600">Fix missed follow-ups.</span>
+          </h1>
+          <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
+            Designed for independent clinics, specialty practices, and growing polyclinics across India.
+          </p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <Link href="/get-started">
+              <Button size="lg">
+                Start free for your clinic
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </Link>
+            <Link href="/login">
+              <Button variant="outline" size="lg">
+                Try with Mobile OTP
+              </Button>
+            </Link>
+          </div>
         </div>
-      </div>
+      </section>
 
-      <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {CLINIC_MODULES.map((m) => (
-          <Card key={m.title}>
-            <CardContent className="p-6">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
-                <m.icon className="h-5 w-5" />
-              </div>
-              <h2 className="mt-4 text-base font-semibold text-slate-900">{m.title}</h2>
-              <p className="mt-2 text-sm text-slate-600">{m.desc}</p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {CLINIC_MODULES.map((m) => (
+            <Card key={m.title} className="transition-shadow hover:shadow-md">
+              <CardContent className="p-7">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                  <m.icon className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <h2 className="mt-4 text-base font-bold text-slate-950">{m.title}</h2>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">{m.desc}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

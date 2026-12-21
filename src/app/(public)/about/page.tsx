@@ -9,7 +9,7 @@ export default function AboutPage() {
       </h1>
       <div className="mt-6 space-y-4 text-base leading-relaxed text-slate-600">
         <p>
-          {APP_BRAND.name} focuses on independent doctors and clinics in Tier-2 and Tier-3 Indian cities, beginning with {APP_BRAND.primaryCities.join(" and ")}.
+          {APP_BRAND.name} partners with independent doctors, specialty clinics, and polyclinics across India to modernize post-consultation care and patient communication.
         </p>
         <p>
           Most local healthcare happens outside large hospital chains — inside neighborhood clinics where patients know their doctor by name. Yet reception desks still juggle paper registers, missed follow-ups, and fragmented phone enquiries.
