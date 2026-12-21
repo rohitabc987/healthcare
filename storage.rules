@@ -1,0 +1,28 @@
+rules_version = '2';
+
+// Firebase Storage Rules — Sensitive prescriptions & lab reports are strictly
+// scoped per clinic and never publicly readable.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /clinics/{clinicId}/reports/{fileName} {
+      allow read: if request.auth != null && (
+        request.auth.token.role == 'super_admin' ||
+        request.auth.token.clinicId == clinicId
+      );
+      allow write: if false; // Uploaded via signed server route
+    }
+
+    match /clinics/{clinicId}/prescriptions/{fileName} {
+      allow read: if request.auth != null && (
+        request.auth.token.role == 'super_admin' ||
+        (request.auth.token.clinicId == clinicId &&
+          request.auth.token.role in ['clinic_owner', 'doctor'])
+      );
+      allow write: if false; // Uploaded via signed server route
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

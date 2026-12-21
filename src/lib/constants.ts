@@ -1,0 +1,271 @@
+/**
+ * ============================================================================
+ * SINGLE SOURCE OF TRUTH FOR PLATFORM BRANDING & DOMAIN CONSTANTS
+ * ----------------------------------------------------------------------------
+ * Because the final platform name is not yet finalized, NEVER hardcode the
+ * brand name anywhere else in the application. Always import from here (or
+ * set NEXT_PUBLIC_APP_NAME in your environment variables).
+ * ============================================================================
+ */
+
+const rawName = process.env.NEXT_PUBLIC_APP_NAME?.trim();
+const BRAND_NAME = rawName && rawName.length > 0 ? rawName : "Caresolt";
+const BRAND_SLUG = BRAND_NAME.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "health-platform";
+
+export const APP_BRAND = {
+  name: BRAND_NAME,
+  slug: BRAND_SLUG,
+  upperName: BRAND_NAME.toUpperCase(),
+  tagline: "Better Patient Relationships. Better Healthcare.",
+  subheadline:
+    "Manage appointments, follow-ups and patient communication through one simple platform.",
+  positioning:
+    "We help clinics retain patients, manage follow-ups and connect patients with healthcare services through a simple WhatsApp-first platform.",
+  url: process.env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000",
+  supportEmail:
+    process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim() ||
+    `support@${BRAND_SLUG}health.example`,
+  grievanceEmail:
+    process.env.NEXT_PUBLIC_GRIEVANCE_EMAIL?.trim() ||
+    `grievance@${BRAND_SLUG}health.example`,
+  supportPhone: "+91 512-400-0100",
+  whatsappBusinessNumber: (
+    process.env.NEXT_PUBLIC_WHATSAPP_BUSINESS_NUMBER?.trim() || "919999900000"
+  ).replace(/\D/g, ""),
+  primaryCities: ["Kanpur", "Varanasi"] as const,
+  country: "India",
+  legalEntityName: `${BRAND_NAME} Health Technologies Pvt. Ltd. (Draft Placeholder)`,
+  grievanceOfficerName: "Data Protection & Grievance Officer",
+  officeAddress: "Civil Lines, Kanpur, Uttar Pradesh 208001, India",
+  consentVersion: "1.0-draft",
+} as const;
+
+export const DEMO_MODE_LABEL = "DEMO MODE";
+export const DEMO_BADGE_TEXT = "DEMO";
+
+export type UserRole =
+  | "super_admin"
+  | "clinic_owner"
+  | "doctor"
+  | "receptionist"
+  | "patient";
+
+export const ROLE_LABELS: Record<UserRole, string> = {
+  super_admin: "Super Admin",
+  clinic_owner: "Clinic Owner",
+  doctor: "Doctor",
+  receptionist: "Receptionist",
+  patient: "Patient",
+};
+
+export type ClinicStatus = "pending" | "active" | "suspended" | "deactivated";
+export type OnboardingState = "pending_confirmation" | "confirmed" | "declined";
+export type ConsentChannel = "whatsapp" | "sms" | "email" | "data_processing";
+export type ConsentStatus = "granted" | "withdrawn" | "pending";
+
+export type AppointmentType = "consultation" | "follow_up" | "teleconsult" | "procedure";
+export type AppointmentStatus =
+  | "requested"
+  | "confirmed"
+  | "completed"
+  | "cancelled"
+  | "no_show";
+
+export type FollowupStatus =
+  | "upcoming"
+  | "reminder_sent"
+  | "patient_responded"
+  | "appointment_booked"
+  | "completed"
+  | "overdue"
+  | "cancelled";
+
+export type ReminderStatus =
+  | "scheduled"
+  | "sent"
+  | "skipped_no_consent"
+  | "failed"
+  | "cancelled";
+
+export type MessageDirection = "inbound" | "outbound";
+export type MessageDeliveryStatus =
+  | "queued"
+  | "sent"
+  | "delivered"
+  | "read"
+  | "failed"
+  | "received";
+
+export type LabOrderStatus =
+  | "requested"
+  | "confirmed"
+  | "sample_collection_scheduled"
+  | "sample_collected"
+  | "processing"
+  | "report_ready"
+  | "cancelled";
+
+export type MedicineOrderStatus =
+  | "requested"
+  | "prescription_verification_pending"
+  | "accepted"
+  | "rejected"
+  | "payment_pending"
+  | "confirmed"
+  | "dispatched"
+  | "delivered"
+  | "cancelled";
+
+export const APPOINTMENT_STATUS_META: Record<
+  AppointmentStatus,
+  { label: string; badge: string }
+> = {
+  requested: { label: "Requested", badge: "bg-amber-50 text-amber-700 border-amber-200" },
+  confirmed: { label: "Confirmed", badge: "bg-blue-50 text-blue-700 border-blue-200" },
+  completed: { label: "Completed", badge: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  cancelled: { label: "Cancelled", badge: "bg-rose-50 text-rose-700 border-rose-200" },
+  no_show: { label: "No-show", badge: "bg-slate-100 text-slate-700 border-slate-200" },
+};
+
+export const FOLLOWUP_STATUS_META: Record<
+  FollowupStatus,
+  { label: string; badge: string }
+> = {
+  upcoming: { label: "Upcoming", badge: "bg-blue-50 text-blue-700 border-blue-200" },
+  reminder_sent: { label: "Reminder Sent", badge: "bg-teal-50 text-teal-700 border-teal-200" },
+  patient_responded: { label: "Patient Responded", badge: "bg-indigo-50 text-indigo-700 border-indigo-200" },
+  appointment_booked: { label: "Appointment Booked", badge: "bg-sky-50 text-sky-700 border-sky-200" },
+  completed: { label: "Completed", badge: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  overdue: { label: "Overdue", badge: "bg-rose-50 text-rose-700 border-rose-200" },
+  cancelled: { label: "Cancelled", badge: "bg-slate-100 text-slate-600 border-slate-200" },
+};
+
+export const LAB_ORDER_STATUS_META: Record<
+  LabOrderStatus,
+  { label: string; badge: string }
+> = {
+  requested: { label: "Requested", badge: "bg-amber-50 text-amber-700 border-amber-200" },
+  confirmed: { label: "Confirmed", badge: "bg-blue-50 text-blue-700 border-blue-200" },
+  sample_collection_scheduled: { label: "Collection Scheduled", badge: "bg-indigo-50 text-indigo-700 border-indigo-200" },
+  sample_collected: { label: "Sample Collected", badge: "bg-teal-50 text-teal-700 border-teal-200" },
+  processing: { label: "Processing", badge: "bg-sky-50 text-sky-700 border-sky-200" },
+  report_ready: { label: "Report Ready", badge: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  cancelled: { label: "Cancelled", badge: "bg-rose-50 text-rose-700 border-rose-200" },
+};
+
+export const MEDICINE_ORDER_STATUS_META: Record<
+  MedicineOrderStatus,
+  { label: string; badge: string }
+> = {
+  requested: { label: "Requested", badge: "bg-amber-50 text-amber-700 border-amber-200" },
+  prescription_verification_pending: { label: "Rx Verification Pending", badge: "bg-orange-50 text-orange-700 border-orange-200" },
+  accepted: { label: "Accepted", badge: "bg-blue-50 text-blue-700 border-blue-200" },
+  rejected: { label: "Rejected", badge: "bg-rose-50 text-rose-700 border-rose-200" },
+  payment_pending: { label: "Payment Pending", badge: "bg-amber-50 text-amber-800 border-amber-200" },
+  confirmed: { label: "Confirmed", badge: "bg-sky-50 text-sky-700 border-sky-200" },
+  dispatched: { label: "Dispatched", badge: "bg-teal-50 text-teal-700 border-teal-200" },
+  delivered: { label: "Delivered", badge: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  cancelled: { label: "Cancelled", badge: "bg-slate-100 text-slate-600 border-slate-200" },
+};
+
+/**
+ * Approved Meta WhatsApp Template catalog (draft definitions; must be submitted
+ * & approved inside Meta Business Manager before Production use).
+ */
+export interface WhatsAppTemplateDef {
+  name: string;
+  label: string;
+  category: "UTILITY";
+  language: string;
+  description: string;
+  bodyPreview: string;
+  requiredParams: string[];
+}
+
+export const WHATSAPP_TEMPLATES: WhatsAppTemplateDef[] = [
+  {
+    name: "appointment_confirmation",
+    label: "Appointment Confirmation",
+    category: "UTILITY",
+    language: "en",
+    description: "Confirms a scheduled appointment (no clinical diagnosis included).",
+    bodyPreview:
+      `Hello {{1}}, your appointment at {{2}} with {{3}} is confirmed for {{4}} at {{5}}. Reply here if you need to reschedule. - ${APP_BRAND.name}`,
+    requiredParams: ["patient_name", "clinic_name", "doctor_name", "date", "time"],
+  },
+  {
+    name: "followup_reminder",
+    label: "Generic Follow-up Reminder",
+    category: "UTILITY",
+    language: "en",
+    description: "Administrative reminder for a clinic follow-up visit.",
+    bodyPreview:
+      `Hello {{1}}, this is a friendly reminder from {{2}} regarding your upcoming follow-up visit scheduled for {{3}}. Reply YES to request an appointment or STOP to opt out.`,
+    requiredParams: ["patient_name", "clinic_name", "followup_date"],
+  },
+  {
+    name: "appointment_cancellation",
+    label: "Appointment Cancellation",
+    category: "UTILITY",
+    language: "en",
+    description: "Notifies patient of a cancelled appointment.",
+    bodyPreview:
+      `Hello {{1}}, your appointment at {{2}} scheduled for {{3}} at {{4}} has been cancelled. Reply to this message if you would like to rebook.`,
+    requiredParams: ["patient_name", "clinic_name", "date", "time"],
+  },
+  {
+    name: "clinic_association_confirm",
+    label: "Clinic Association Confirmation",
+    category: "UTILITY",
+    language: "en",
+    description: "Asks patient to confirm clinic connection after QR scan.",
+    bodyPreview:
+      `Welcome to ${APP_BRAND.name}! You selected {{1}} ({{2}}). Reply YES {{3}} to confirm connecting with this clinic for appointment and follow-up updates.`,
+    requiredParams: ["clinic_name", "city", "clinic_code"],
+  },
+  {
+    name: "teleconsultation_link",
+    label: "Teleconsultation Call Link",
+    category: "UTILITY",
+    language: "en",
+    description: "Sends a live video consultation join link for an appointment or follow-up (no clinical details included).",
+    bodyPreview:
+      `Hello {{1}}, your teleconsultation follow-up with {{2}} at {{3}} is scheduled for {{4}} at {{5}}. Join the live call using this link: {{6}} - ${APP_BRAND.name}`,
+    requiredParams: [
+      "patient_name",
+      "doctor_name",
+      "clinic_name",
+      "date",
+      "time",
+      "call_link",
+    ],
+  },
+];
+
+export function buildWhatsAppQrUrl(clinicCode: string): string {
+  const prefill = `Hello ${APP_BRAND.name} ${clinicCode.toUpperCase()}`;
+  const encoded = encodeURIComponent(prefill);
+  return `https://wa.me/${APP_BRAND.whatsappBusinessNumber}?text=${encoded}`;
+}
+
+export function buildClinicPrefillText(clinicCode: string): string {
+  return `Hello ${APP_BRAND.name} ${clinicCode.toUpperCase()}`;
+}
+
+export const PUBLIC_NAV_LINKS = [
+  { href: "/", label: "Home" },
+  { href: "/for-clinics", label: "For Clinics" },
+  { href: "/for-patients", label: "For Patients" },
+  { href: "/services", label: "Healthcare Services" },
+  { href: "/how-it-works", label: "How It Works" },
+  { href: "/about", label: "About Us" },
+  { href: "/contact", label: "Contact" },
+] as const;
+
+export const LEGAL_LINKS = [
+  { href: "/legal/privacy-policy", label: "Privacy Policy" },
+  { href: "/legal/terms", label: "Terms & Conditions" },
+  { href: "/legal/consent-policy", label: "Consent Policy" },
+  { href: "/legal/data-retention", label: "Data Retention & Deletion" },
+  { href: "/legal/grievance", label: "Grievance Redressal" },
+] as const;
