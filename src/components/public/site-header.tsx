@@ -10,10 +10,7 @@ import { cn } from "@/lib/utils";
 
 const CLEAN_NAV_LINKS = [
   { href: "/for-clinics", label: "For Clinics" },
-  { href: "/for-patients", label: "For Patients" },
-  { href: "/services", label: "Tests & Medicines" },
   { href: "/how-it-works", label: "How It Works" },
-  { href: "/about", label: "About" },
   { href: "/contact", label: "Contact" },
 ] as const;
 
@@ -53,8 +50,8 @@ export function SiteHeader() {
               Login
             </Button>
           </Link>
-          <Link href="/get-started">
-            <Button size="md">Start Free</Button>
+          <Link href="/contact#book-demo">
+            <Button size="md">Book a Demo</Button>
           </Link>
         </div>
 
@@ -102,9 +99,9 @@ export function SiteHeader() {
                 Login with Mobile OTP
               </Button>
             </Link>
-            <Link href="/get-started" className="flex-1" onClick={() => setOpen(false)}>
+            <Link href="/contact#book-demo" className="flex-1" onClick={() => setOpen(false)}>
               <Button size="lg" className="w-full">
-                Start Free for Clinic
+                Book a Demo
               </Button>
             </Link>
           </div>

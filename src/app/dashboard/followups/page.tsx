@@ -24,6 +24,7 @@ interface FollowupRow {
 export default function FollowupsPage() {
   const { showToast } = useToast();
   const [followups, setFollowups] = React.useState<FollowupRow[]>([]);
+  const [tabFilter, setTabFilter] = React.useState<"all" | "upcoming" | "due_today" | "overdue" | "completed" | "cancelled">("all");
   const [clinicalVisible, setClinicalVisible] = React.useState(false);
   const [patients, setPatients] = React.useState<Array<{ id: string; full_name: string }>>([]);
   const [doctors, setDoctors] = React.useState<Array<{ id: string; full_name: string }>>([]);
@@ -191,6 +192,28 @@ export default function FollowupsPage() {
         </Card>
       )}
 
+      <div className="flex flex-wrap gap-2">
+        {(
+          [
+            ["all", "All"],
+            ["due_today", "Due Today"],
+            ["upcoming", "Upcoming"],
+            ["overdue", "Overdue"],
+            ["completed", "Completed"],
+            ["cancelled", "Cancelled"],
+          ] as const
+        ).map(([id, label]) => (
+          <Button
+            key={id}
+            size="sm"
+            variant={tabFilter === id ? "default" : "outline"}
+            onClick={() => setTabFilter(id)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -206,7 +229,23 @@ export default function FollowupsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {followups.map((f) => (
+              {followups
+                .filter((f) => {
+                  const today = todayIsoDate();
+                  if (tabFilter === "due_today") {
+                    return f.followup_date === today && !["completed", "cancelled"].includes(f.status);
+                  }
+                  if (tabFilter === "upcoming") {
+                    return f.followup_date > today && !["completed", "cancelled"].includes(f.status);
+                  }
+                  if (tabFilter === "overdue") {
+                    return f.status === "overdue" || (f.followup_date < today && !["completed", "cancelled"].includes(f.status));
+                  }
+                  if (tabFilter === "completed") return f.status === "completed";
+                  if (tabFilter === "cancelled") return f.status === "cancelled";
+                  return true;
+                })
+                .map((f) => (
                 <tr key={f.id} className="hover:bg-slate-50">
                   <td className="px-4 py-3 font-medium">{formatDate(f.followup_date)}</td>
                   <td className="px-4 py-3 font-medium text-slate-900">{f.patient_name}</td>

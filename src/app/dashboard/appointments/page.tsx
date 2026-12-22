@@ -18,13 +18,24 @@ interface AppointmentRow {
   start_time: string;
   end_time: string;
   appointment_type: string;
+  consultation_mode?: string;
+  reason?: string | null;
   status: AppointmentStatus;
   notes: string | null;
+}
+
+interface CallbackRow {
+  id: string;
+  patient_name: string;
+  patient_phone: string;
+  preferred_time: string;
+  status: "pending" | "completed" | "cancelled";
 }
 
 export default function AppointmentsPage() {
   const { showToast } = useToast();
   const [appointments, setAppointments] = React.useState<AppointmentRow[]>([]);
+  const [callbacks, setCallbacks] = React.useState<CallbackRow[]>([]);
   const [patients, setPatients] = React.useState<Array<{ id: string; full_name: string }>>([]);
   const [doctors, setDoctors] = React.useState<Array<{ id: string; full_name: string }>>([]);
   const [statusFilter, setStatusFilter] = React.useState("");
@@ -43,14 +54,19 @@ export default function AppointmentsPage() {
   const load = React.useCallback(async () => {
     const params = new URLSearchParams();
     if (statusFilter) params.set("status", statusFilter);
-    const [aRes, pRes, dRes] = await Promise.all([
+    const [aRes, pRes, dRes, cbRes] = await Promise.all([
       fetch(`/api/appointments?${params.toString()}`),
       fetch("/api/patients"),
       fetch("/api/doctors"),
+      fetch("/api/callbacks"),
     ]);
     if (aRes.ok) {
       const a = await aRes.json();
       setAppointments(a.appointments || []);
+    }
+    if (cbRes.ok) {
+      const cb = await cbRes.json();
+      setCallbacks(cb.callbacks || []);
     }
     if (pRes.ok) {
       const p = await pRes.json();
@@ -98,7 +114,7 @@ export default function AppointmentsPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         status,
-        notifyWhatsapp: status === "cancelled",
+        notifyWhatsapp: ["confirmed", "cancelled", "rejected"].includes(status),
       }),
     });
     const json = await res.json();
@@ -108,6 +124,18 @@ export default function AppointmentsPage() {
     }
     showToast(`Marked appointment as ${status.replace("_", " ")}.`, "success");
     load();
+  }
+
+  async function updateCallback(id: string, status: "completed" | "cancelled") {
+    const res = await fetch("/api/callbacks", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, status }),
+    });
+    if (res.ok) {
+      showToast(`Callback marked ${status}.`, "success");
+      load();
+    }
   }
 
   return (
@@ -231,8 +259,11 @@ export default function AppointmentsPage() {
                   </td>
                   <td className="px-4 py-3 font-medium">{a.patient_name}</td>
                   <td className="px-4 py-3 text-slate-600">{a.doctor_name}</td>
-                  <td className="px-4 py-3 text-xs capitalize text-slate-600">
-                    {a.appointment_type.replace("_", " ")}
+                  <td className="px-4 py-3 text-xs text-slate-600">
+                    <p className="font-medium capitalize text-slate-800">
+                      {(a.consultation_mode || a.appointment_type).replace(/_/g, " ")}
+                    </p>
+                    {a.reason && <p className="text-[11px] text-slate-500">{a.reason}</p>}
                   </td>
                   <td className="px-4 py-3">
                     <Badge className={APPOINTMENT_STATUS_META[a.status].badge}>
@@ -246,8 +277,9 @@ export default function AppointmentsPage() {
                       onChange={(e) => updateStatus(a.id, e.target.value as AppointmentStatus)}
                       aria-label={`Change status for ${a.patient_name}`}
                     >
-                      <option value="requested">Requested</option>
-                      <option value="confirmed">Confirmed</option>
+                      <option value="requested">Pending / Requested</option>
+                      <option value="confirmed">Confirm</option>
+                      <option value="rejected">Reject</option>
                       <option value="completed">Completed</option>
                       <option value="cancelled">Cancelled</option>
                       <option value="no_show">No-show</option>
@@ -258,6 +290,63 @@ export default function AppointmentsPage() {
             </tbody>
           </table>
         </div>
+      </Card>
+
+      {/* Doctor Callback Requests from WhatsApp */}
+      <Card>
+        <CardContent className="p-5">
+          <h2 className="text-base font-bold text-slate-900">
+            Doctor Callback Requests (WhatsApp)
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Patients requesting a call back from the clinic team.
+          </p>
+          {callbacks.length === 0 ? (
+            <p className="mt-4 text-xs text-slate-500">No callback requests yet.</p>
+          ) : (
+            <div className="mt-4 space-y-2.5">
+              {callbacks.map((cb) => (
+                <div
+                  key={cb.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3 text-xs"
+                >
+                  <div>
+                    <p className="font-semibold text-slate-900">
+                      {cb.patient_name}{" "}
+                      <span className="font-mono font-normal text-slate-500">
+                        +{cb.patient_phone}
+                      </span>
+                    </p>
+                    <p className="text-slate-600">Preferred time: {cb.preferred_time}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge
+                      className={
+                        cb.status === "completed"
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                          : cb.status === "cancelled"
+                          ? "border-slate-200 bg-slate-100 text-slate-600"
+                          : "border-amber-200 bg-amber-50 text-amber-800"
+                      }
+                    >
+                      {cb.status}
+                    </Badge>
+                    {cb.status === "pending" && (
+                      <>
+                        <Button size="sm" variant="secondary" onClick={() => updateCallback(cb.id, "completed")}>
+                          Done
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => updateCallback(cb.id, "cancelled")}>
+                          Cancel
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
       </Card>
     </div>
   );

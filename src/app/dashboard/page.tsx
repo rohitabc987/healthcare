@@ -27,7 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
-import { APPOINTMENT_STATUS_META, type AppointmentStatus } from "@/lib/constants";
+import { APPOINTMENT_STATUS_META, PILOT_FEATURES, type AppointmentStatus } from "@/lib/constants";
 import { formatTime } from "@/lib/utils";
 
 interface OverviewData {
@@ -39,8 +39,14 @@ interface OverviewData {
     newPatients: number;
     todaysAppointments: number;
     upcomingAppointments: number;
+    followupsDueToday: number;
     pendingFollowups: number;
+    overdueFollowups: number;
     completedFollowups: number;
+    pendingOnlineRequests: number;
+    pendingPhysicalRequests: number;
+    completedAppointments: number;
+    pendingCallbacks: number;
     unreadMessages: number;
     pendingLabBookings: number;
     pendingMedicineOrders: number;
@@ -106,14 +112,22 @@ export default function ClinicOverviewPage() {
   const metricCards = data
     ? [
         { label: "Total Registered Patients", value: data.metrics.totalPatients, icon: Users, href: "/dashboard/patients" },
-        { label: `New Patients (${days}d)`, value: data.metrics.newPatients, icon: UserPlus, href: "/dashboard/patients" },
-        { label: "Today's Appointments", value: data.metrics.todaysAppointments, icon: CalendarCheck, href: "/dashboard/appointments" },
-        { label: "Upcoming Appointments", value: data.metrics.upcomingAppointments, icon: CalendarClock, href: "/dashboard/appointments" },
-        { label: "Pending Follow-ups", value: data.metrics.pendingFollowups, icon: Clock, href: "/dashboard/followups" },
-        { label: "Completed Follow-ups", value: data.metrics.completedFollowups, icon: CalendarCheck, href: "/dashboard/followups" },
-        { label: "Unread WhatsApp Messages", value: data.metrics.unreadMessages, icon: MessageSquareWarning, href: "/dashboard/inbox", accent: data.metrics.unreadMessages > 0 },
-        { label: "Pending Lab Bookings", value: data.metrics.pendingLabBookings, icon: FlaskConical, href: "/dashboard/labs" },
-        { label: "Pending Medicine Orders", value: data.metrics.pendingMedicineOrders, icon: Pill, href: "/dashboard/medicines" },
+        { label: "Follow-ups Due Today", value: data.metrics.followupsDueToday, icon: Clock, href: "/dashboard/followups", accent: data.metrics.followupsDueToday > 0 },
+        { label: "Upcoming Follow-ups", value: data.metrics.pendingFollowups, icon: CalendarClock, href: "/dashboard/followups" },
+        { label: "Overdue Follow-ups", value: data.metrics.overdueFollowups, icon: Clock, href: "/dashboard/followups", accent: data.metrics.overdueFollowups > 0 },
+        { label: "Pending Online Requests", value: data.metrics.pendingOnlineRequests, icon: MessageSquareWarning, href: "/dashboard/appointments", accent: data.metrics.pendingOnlineRequests > 0 },
+        { label: "Pending Physical Requests", value: data.metrics.pendingPhysicalRequests, icon: CalendarCheck, href: "/dashboard/appointments" },
+        { label: "Completed Appointments", value: data.metrics.completedAppointments, icon: CalendarCheck, href: "/dashboard/appointments" },
+        { label: "Pending Doctor Callbacks", value: data.metrics.pendingCallbacks, icon: UserPlus, href: "/dashboard/appointments" },
+        ...(PILOT_FEATURES.whatsappInbox
+          ? [{ label: "Unread WhatsApp Messages", value: data.metrics.unreadMessages, icon: MessageSquareWarning, href: "/dashboard/inbox", accent: data.metrics.unreadMessages > 0 }]
+          : []),
+        ...(PILOT_FEATURES.marketplaceModules
+          ? [
+              { label: "Pending Lab Bookings", value: data.metrics.pendingLabBookings, icon: FlaskConical, href: "/dashboard/labs" },
+              { label: "Pending Medicine Orders", value: data.metrics.pendingMedicineOrders, icon: Pill, href: "/dashboard/medicines" },
+            ]
+          : []),
       ]
     : [];
 

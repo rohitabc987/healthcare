@@ -1,6 +1,7 @@
 import type {
   AppointmentRecord,
   AuditLogRecord,
+  CallbackRequestRecord,
   ClinicPatientRecord,
   ClinicRecord,
   ClinicStaffRecord,
@@ -20,6 +21,7 @@ import type {
   MessageRecord,
   NotificationRecord,
   PatientConsentRecord,
+  PatientPortalTokenRecord,
   PatientRecord,
   PharmacyRecord,
   PrescriptionRecord,
@@ -44,6 +46,8 @@ export interface DatabaseState {
   messages: MessageRecord[];
   webhook_events: WebhookEventRecord[];
   appointments: AppointmentRecord[];
+  callback_requests: CallbackRequestRecord[];
+  patient_portal_tokens: PatientPortalTokenRecord[];
   followups: FollowupRecord[];
   followup_reminders: FollowupReminderRecord[];
   laboratories: LaboratoryRecord[];

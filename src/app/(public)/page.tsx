@@ -41,8 +41,6 @@ const STRIP_ITEMS = [
   { icon: Clock, label: "Follow-up reminders" },
   { icon: MessageSquare, label: "WhatsApp inbox" },
   { icon: QrCode, label: "QR check-in" },
-  { icon: FlaskConical, label: "Lab tests" },
-  { icon: Pill, label: "Medicines" },
 ];
 
 const HOW_IT_WORKS_CARDS = [
@@ -67,8 +65,8 @@ const HOW_IT_WORKS_CARDS = [
   {
     num: "4",
     icon: TrendingUp,
-    title: "Follow up and care",
-    desc: "Track overdue follow-ups and coordinate approved diagnostic tests and verified prescription requests.",
+    title: "Follow up and retain",
+    desc: "Track overdue follow-ups, see patient replies, and keep your clinic top-of-mind after every visit.",
   },
 ];
 
@@ -129,7 +127,7 @@ const DATA_PROTECTION_CARDS = [
 const FAQS = [
   {
     q: "Do we need to stop using our existing billing software?",
-    a: "No. Keep your billing software exactly as it is. Our platform sits beside it to handle what billing software does not — WhatsApp chat, appointment reminders, follow-ups, lab bookings, and medicine requests.",
+    a: "No. Keep your billing software exactly as it is. Our platform sits beside it to handle what billing software does not — WhatsApp chat, appointment scheduling, and follow-up reminders.",
   },
   {
     q: "Do patients have to download a mobile app?",
@@ -176,14 +174,14 @@ export default function HomePage() {
             </h1>
 
             <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
-              Manage appointments, follow-up reminders, lab tests, and medicines on
-              WhatsApp — easy for busy clinic staff and simple for every patient.
+              Manage appointments, follow-up reminders, and patient conversations on
+              WhatsApp — simple for clinic staff and effortless for every patient.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
-              <Link href="/get-started">
+              <Link href="/contact#book-demo">
                 <Button size="lg">
-                  Start free for your clinic
+                  Book a demo
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Button>
               </Link>
@@ -584,7 +582,7 @@ export default function HomePage() {
                     "Connects every patient to your clinic on WhatsApp via QR code",
                     "Sends polite reminders so fewer follow-ups are missed",
                     "Gives reception one shared inbox — no personal phone chaos",
-                    "Helps coordinate lab tests and verified prescription orders",
+                    "Keeps doctor notes private from front-desk staff",
                   ].map((item) => (
                     <li key={item} className="flex items-start gap-2.5">
                       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />

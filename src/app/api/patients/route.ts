@@ -10,7 +10,10 @@ import {
 import { APP_BRAND } from "@/lib/constants";
 import { commitStore, getStore } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
-import { normalizePhone } from "@/lib/utils";
+import { scheduleFollowupWithReminder } from "@/lib/services/operations";
+import { sendClinicWhatsAppMessage } from "@/lib/services/whatsapp";
+import { buildWelcomeMessage } from "@/lib/services/whatsapp-bot";
+import { normalizePhone, todayIsoDate } from "@/lib/utils";
 
 const createPatientSchema = z.object({
   fullName: z.string().min(2).max(120),
@@ -19,6 +22,9 @@ const createPatientSchema = z.object({
   gender: z.enum(["male", "female", "other", "prefer_not_to_say"]).optional().nullable(),
   email: z.string().email().optional().or(z.literal("")),
   city: z.string().max(60).optional(),
+  consultationDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  doctorId: z.string().optional(),
+  nextFollowupDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")),
   administrativeNotes: z.string().max(500).optional(),
   whatsappConsentGranted: z.boolean().default(true),
 });
@@ -172,8 +178,71 @@ export async function POST(request: Request) {
       entityId: patientId,
     });
 
+    // Automatically create follow-up record + 1-day & due-date reminders when date provided
+    const doctor =
+      (parsed.data.doctorId
+        ? db.doctors.find(
+            (d) => d.id === parsed.data.doctorId && d.clinic_id === clinicId
+          )
+        : undefined) || db.doctors.find((d) => d.clinic_id === clinicId);
+
+    const followupDate = parsed.data.nextFollowupDate?.trim() || "";
+    let followup = null;
+    if (followupDate && doctor) {
+      followup = scheduleFollowupWithReminder({
+        clinicId,
+        patientId,
+        doctorId: doctor.id,
+        followupDate,
+        reasonSummary: `Scheduled follow-up (visit ${parsed.data.consultationDate || todayIsoDate()})`,
+        createdBy: session.userId,
+        isDemo: clinic.is_demo,
+      });
+    }
+
+    // Trigger WhatsApp Welcome Message if consent exists; else return clear manual instruction
+    let welcomeStatus: "sent" | "skipped_no_consent" | "failed" = "skipped_no_consent";
+    let manualOnboardingInstruction: string | null = null;
+
+    if (parsed.data.whatsappConsentGranted) {
+      const welcomeBody = buildWelcomeMessage({
+        patientName: patient.full_name,
+        doctorName: doctor?.full_name || "your doctor",
+        clinicName: clinic.name,
+        followupDate: followupDate || "to be scheduled",
+      });
+      try {
+        await sendClinicWhatsAppMessage({
+          clinicId,
+          patientId,
+          senderUserId: session.userId,
+          senderRole: session.role,
+          messageType: "template",
+          templateName: "clinic_association_confirm",
+          templateParams: [clinic.name, clinic.city, clinic.clinic_code],
+          body: welcomeBody,
+          forceDemo: clinic.is_demo,
+        });
+        welcomeStatus = "sent";
+      } catch {
+        welcomeStatus = "failed";
+        manualOnboardingInstruction = `Ask ${patient.full_name} to scan the clinic QR code (${clinic.clinic_code}) or send "Hello ${APP_BRAND.name} ${clinic.clinic_code}" on WhatsApp.`;
+      }
+    } else {
+      manualOnboardingInstruction = `WhatsApp consent was not granted. Ask ${patient.full_name} to opt in manually by scanning the clinic QR code (${clinic.clinic_code}) at reception.`;
+    }
+
     commitStore();
-    return NextResponse.json({ patient, clinicPatient }, { status: 201 });
+    return NextResponse.json(
+      {
+        patient,
+        clinicPatient,
+        followup,
+        welcomeStatus,
+        manualOnboardingInstruction,
+      },
+      { status: 201 }
+    );
   } catch (err) {
     return handleApiError(err);
   }

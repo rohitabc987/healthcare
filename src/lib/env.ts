@@ -51,7 +51,9 @@ export function getServerConfig(): ServerConfig {
   const whatsappBusinessAccountId =
     process.env.WHATSAPP_BUSINESS_ACCOUNT_ID?.trim() || "";
   const whatsappGraphApiVersion =
-    process.env.WHATSAPP_GRAPH_API_VERSION?.trim() || "v22.0";
+    process.env.WHATSAPP_API_VERSION?.trim() ||
+    process.env.WHATSAPP_GRAPH_API_VERSION?.trim() ||
+    "v22.0";
 
   const hasFirebaseClientConfig = Boolean(
     firebaseApiKey && firebaseAuthDomain && publicProjectId
@@ -80,9 +82,9 @@ export function getServerConfig(): ServerConfig {
 
   const requestedWaMode = process.env.WHATSAPP_MODE?.trim().toLowerCase();
   const whatsappMode: RuntimeMode =
-    requestedWaMode === "production" && hasMetaConfig
+    (requestedWaMode === "production" || requestedWaMode === "live") && hasMetaConfig
       ? "production"
-      : requestedWaMode === "demo"
+      : requestedWaMode === "demo" || requestedWaMode === "mock"
       ? "demo"
       : hasMetaConfig
       ? "production"

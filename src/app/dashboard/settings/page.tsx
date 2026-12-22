@@ -1,13 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { Copy, Download, ExternalLink, Save } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Save, Copy, Download, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
-import { formatCurrencyINR } from "@/lib/utils";
 
 interface QrPayload {
   clinicCode: string;
@@ -21,9 +19,6 @@ interface QrPayload {
 export default function SettingsPage() {
   const { showToast } = useToast();
   const [qr, setQr] = React.useState<QrPayload | null>(null);
-  const [planName, setPlanName] = React.useState("");
-  const [planPrice, setPlanPrice] = React.useState(0);
-  const [subStatus, setSubStatus] = React.useState("");
   const [form, setForm] = React.useState({
     name: "",
     city: "",
@@ -52,9 +47,6 @@ export default function SettingsPage() {
             allow_overlapping_appointments: s.clinic.allow_overlapping_appointments,
             whatsapp_phone_number_id: s.clinic.whatsapp_phone_number_id || "",
           });
-          setPlanName(s.plan?.name || "Trial");
-          setPlanPrice(s.plan?.monthly_price_inr || 0);
-          setSubStatus(s.subscription?.status || "trial");
         }
         if (qRes.ok) setQr(await qRes.json());
       }
@@ -226,26 +218,6 @@ export default function SettingsPage() {
                   </Button>
                 </div>
               </form>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <div>
-                <CardTitle>Subscription Plan</CardTitle>
-                <CardDescription>Current clinic billing tier.</CardDescription>
-              </div>
-              <Badge className="border-emerald-200 bg-emerald-50 capitalize text-emerald-700">
-                {subStatus}
-              </Badge>
-            </CardHeader>
-            <CardContent className="flex items-center justify-between">
-              <div>
-                <p className="text-base font-bold text-slate-900">{planName}</p>
-                <p className="text-xs text-slate-500">
-                  {formatCurrencyINR(planPrice)} / month
-                </p>
-              </div>
             </CardContent>
           </Card>
         </div>

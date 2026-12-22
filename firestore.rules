@@ -103,6 +103,20 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Callback requests & Consultation records (strictly tenant/role scoped)
+    match /callback_requests/{callbackId} {
+      allow read: if isMemberOfClinic(resource.data.clinic_id);
+      allow write: if false;
+    }
+    match /consultation_records/{recordId} {
+      allow read: if isClinicalStaff(resource.data.clinic_id) ||
+        (isSignedIn() && resource.data.patient_user_id == request.auth.uid);
+      allow write: if false;
+    }
+    match /patient_portal_tokens/{tokenId} {
+      allow read, write: if false; // Server Admin SDK only (never expose hashes)
+    }
+
     // Prescriptions: STRICTLY restricted to clinical staff (doctor / owner / super_admin)
     match /prescriptions/{prescriptionId} {
       allow read: if isClinicalStaff(resource.data.clinic_id);

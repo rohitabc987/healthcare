@@ -293,7 +293,8 @@ describe("Healthcare Platform Critical Workflows (17 checks)", () => {
       createdBy: "00000000-0000-0000-0000-000000000002",
     });
     assert.ok(fu.id);
-    assert.equal(getStore().followup_reminders.length, beforeCount + 1);
+    // Dual reminder engine schedules 1-day-before + due-date reminders
+    assert.equal(getStore().followup_reminders.length, beforeCount + 2);
   });
 
   it("15. Reminder processor sends due reminders when consent is granted", async () => {

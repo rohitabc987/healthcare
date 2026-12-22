@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
-import { formatDate } from "@/lib/utils";
+import { formatDate, todayIsoDate, addDaysIsoDate } from "@/lib/utils";
 
 interface PatientRow {
   id: string;
@@ -35,6 +35,8 @@ interface PatientDetail {
 export default function PatientsPage() {
   const { showToast } = useToast();
   const [patients, setPatients] = React.useState<PatientRow[]>([]);
+  const [doctors, setDoctors] = React.useState<Array<{ id: string; full_name: string }>>([]);
+  const [manualNotice, setManualNotice] = React.useState<string | null>(null);
   const [q, setQ] = React.useState("");
   const [showAdd, setShowAdd] = React.useState(false);
   const [detail, setDetail] = React.useState<PatientDetail | null>(null);
@@ -45,6 +47,9 @@ export default function PatientsPage() {
     gender: "male",
     email: "",
     city: "",
+    consultationDate: todayIsoDate(),
+    doctorId: "",
+    nextFollowupDate: addDaysIsoDate(todayIsoDate(), 7),
     administrativeNotes: "",
     whatsappConsentGranted: true,
   });
@@ -52,10 +57,22 @@ export default function PatientsPage() {
   const load = React.useCallback(async () => {
     const params = new URLSearchParams();
     if (q.trim()) params.set("q", q.trim());
-    const res = await fetch(`/api/patients?${params.toString()}`);
-    const json = await res.json();
-    if (res.ok) setPatients(json.patients || []);
-  }, [q]);
+    const [res, dRes] = await Promise.all([
+      fetch(`/api/patients?${params.toString()}`),
+      fetch("/api/doctors"),
+    ]);
+    if (res.ok) {
+      const json = await res.json();
+      setPatients(json.patients || []);
+    }
+    if (dRes.ok) {
+      const d = await dRes.json();
+      setDoctors(d.doctors || []);
+      if (!form.doctorId && d.doctors?.[0]) {
+        setForm((prev) => ({ ...prev, doctorId: d.doctors[0].id }));
+      }
+    }
+  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
 
   React.useEffect(() => {
     load();
@@ -83,6 +100,9 @@ export default function PatientsPage() {
         gender: form.gender || null,
         email: form.email || "",
         city: form.city || undefined,
+        consultationDate: form.consultationDate || undefined,
+        doctorId: form.doctorId || undefined,
+        nextFollowupDate: form.nextFollowupDate || "",
         administrativeNotes: form.administrativeNotes || undefined,
         whatsappConsentGranted: form.whatsappConsentGranted,
       }),
@@ -92,7 +112,16 @@ export default function PatientsPage() {
       showToast(json.error || "Could not add patient.", "error");
       return;
     }
-    showToast("Patient registered in this clinic.", "success");
+    if (json.manualOnboardingInstruction) {
+      setManualNotice(json.manualOnboardingInstruction);
+      showToast("Patient registered. Manual WhatsApp onboarding required.", "info");
+    } else {
+      setManualNotice(null);
+      showToast(
+        "Patient registered, follow-up scheduled & WhatsApp welcome message triggered.",
+        "success"
+      );
+    }
     setShowAdd(false);
     setForm({
       fullName: "",
@@ -101,6 +130,9 @@ export default function PatientsPage() {
       gender: "male",
       email: "",
       city: "",
+      consultationDate: todayIsoDate(),
+      doctorId: doctors[0]?.id || "",
+      nextFollowupDate: addDaysIsoDate(todayIsoDate(), 7),
       administrativeNotes: "",
       whatsappConsentGranted: true,
     });
@@ -143,6 +175,21 @@ export default function PatientsPage() {
         </Button>
       </div>
 
+      {manualNotice && (
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          <p>
+            <strong>Manual Onboarding Instruction:</strong> {manualNotice}
+          </p>
+          <button
+            type="button"
+            onClick={() => setManualNotice(null)}
+            className="text-amber-800 underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {showAdd && (
         <Card>
           <CardContent className="p-5">
@@ -178,6 +225,34 @@ export default function PatientsPage() {
               <div>
                 <Label>Email (optional)</Label>
                 <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              </div>
+              <div>
+                <Label>Date of Consultation *</Label>
+                <Input
+                  type="date"
+                  required
+                  value={form.consultationDate}
+                  onChange={(e) => setForm({ ...form, consultationDate: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label>Doctor *</Label>
+                <Select
+                  value={form.doctorId}
+                  onChange={(e) => setForm({ ...form, doctorId: e.target.value })}
+                >
+                  {doctors.map((d) => (
+                    <option key={d.id} value={d.id}>{d.full_name}</option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <Label>Next Follow-up Date</Label>
+                <Input
+                  type="date"
+                  value={form.nextFollowupDate}
+                  onChange={(e) => setForm({ ...form, nextFollowupDate: e.target.value })}
+                />
               </div>
               <div className="sm:col-span-3">
                 <Label>Administrative Notes (no sensitive diagnosis)</Label>

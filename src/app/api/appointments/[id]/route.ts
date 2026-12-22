@@ -13,7 +13,7 @@ import { sendClinicWhatsAppMessage } from "@/lib/services/whatsapp";
 
 const patchSchema = z.object({
   status: z
-    .enum(["requested", "confirmed", "completed", "cancelled", "no_show"])
+    .enum(["requested", "confirmed", "completed", "cancelled", "rejected", "no_show"])
     .optional(),
   appointmentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   startTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
@@ -80,10 +80,31 @@ export async function PATCH(
     appt.updated_at = new Date().toISOString();
     commitStore();
 
-    if (parsed.data.notifyWhatsapp && parsed.data.status === "cancelled") {
+    const wasRescheduled = Boolean(
+      parsed.data.appointmentDate || parsed.data.startTime || parsed.data.endTime
+    );
+    if (
+      parsed.data.notifyWhatsapp &&
+      (wasRescheduled ||
+        parsed.data.status === "confirmed" ||
+        parsed.data.status === "cancelled" ||
+        parsed.data.status === "rejected")
+    ) {
       const clinic = db.clinics.find((c) => c.id === appt.clinic_id);
       const patient = db.patients.find((p) => p.id === appt.patient_id);
+      const doctor = db.doctors.find((d) => d.id === appt.doctor_id);
       if (clinic && patient) {
+        let messageBody = "";
+        let templateName = "appointment_confirmation";
+        if (parsed.data.status === "cancelled" || parsed.data.status === "rejected") {
+          templateName = "appointment_cancellation";
+          messageBody = `Hello ${patient.full_name}, your appointment request at ${clinic.name} for ${appt.appointment_date} at ${appt.start_time} could not be confirmed (${parsed.data.status}). Reply MENU to request another time.`;
+        } else if (wasRescheduled) {
+          messageBody = `Hello ${patient.full_name}, your appointment at ${clinic.name} with ${doctor?.full_name || "your doctor"} has been rescheduled to ${appt.appointment_date} at ${appt.start_time}. Reply MENU if you need changes.`;
+        } else {
+          messageBody = `Hello ${patient.full_name}, your appointment at ${clinic.name} with ${doctor?.full_name || "your doctor"} is confirmed for ${appt.appointment_date} at ${appt.start_time}. Reply MENU if you need to reschedule.`;
+        }
+
         try {
           await sendClinicWhatsAppMessage({
             clinicId: clinic.id,
@@ -91,13 +112,18 @@ export async function PATCH(
             senderUserId: session.userId,
             senderRole: session.role,
             messageType: "template",
-            templateName: "appointment_cancellation",
-            templateParams: [patient.full_name, clinic.name, appt.appointment_date, appt.start_time],
-            body: `Hello ${patient.full_name}, your appointment at ${clinic.name} scheduled for ${appt.appointment_date} at ${appt.start_time} has been cancelled. Reply here if you would like to rebook.`,
+            templateName,
+            templateParams: [
+              patient.full_name,
+              clinic.name,
+              appt.appointment_date,
+              appt.start_time,
+            ],
+            body: messageBody,
             forceDemo: clinic.is_demo,
           });
         } catch {
-          // Non-fatal; status change stays saved
+          // Non-fatal; status update remains saved
         }
       }
     }

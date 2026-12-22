@@ -72,23 +72,38 @@ export function scheduleFollowupWithReminder(input: {
   db.followups.unshift(followup);
 
   const followupTs = new Date(`${input.followupDate}T09:00:00Z`).getTime();
-  const reminderTs = Math.max(Date.now() - 1000, followupTs - hoursBefore * 3600 * 1000);
+  const stages: Array<{ stage: "one_day_before" | "due_date"; ts: number }> = [
+    {
+      stage: "one_day_before",
+      ts: Math.max(Date.now() - 1000, followupTs - hoursBefore * 3600 * 1000),
+    },
+    {
+      stage: "due_date",
+      ts: Math.max(Date.now() + 60_000, followupTs),
+    },
+  ];
 
-  db.followup_reminders.unshift({
-    id: generateId(),
-    followup_id: followup.id,
-    clinic_id: input.clinicId,
-    patient_id: input.patientId,
-    scheduled_for: new Date(reminderTs).toISOString(),
-    channel: "whatsapp",
-    template_name: "followup_reminder",
-    status: "scheduled",
-    sent_at: null,
-    message_id: null,
-    error_message: null,
-    created_at: nowIso,
-    updated_at: nowIso,
-  });
+  for (const item of stages) {
+    const dedupeKey = `${followup.id}:${item.stage}`;
+    if (db.followup_reminders.some((r) => r.dedupe_key === dedupeKey)) continue;
+    db.followup_reminders.unshift({
+      id: generateId(),
+      followup_id: followup.id,
+      clinic_id: input.clinicId,
+      patient_id: input.patientId,
+      scheduled_for: new Date(item.ts).toISOString(),
+      stage: item.stage,
+      dedupe_key: dedupeKey,
+      channel: "whatsapp",
+      template_name: "followup_reminder",
+      status: "scheduled",
+      sent_at: null,
+      message_id: null,
+      error_message: null,
+      created_at: nowIso,
+      updated_at: nowIso,
+    });
+  }
 
   commitStore();
   return followup;
@@ -124,6 +139,38 @@ export async function processDueFollowupReminders(params: {
       reminder.status = "failed";
       reminder.error_message = "Associated clinic, patient, or follow-up missing.";
       failedCount += 1;
+      continue;
+    }
+
+    // Do not send reminders if follow-up OR its booked follow-up appointment is already completed/cancelled
+    const bookedFollowupAppt = followup.booked_appointment_id
+      ? db.appointments.find((a) => a.id === followup.booked_appointment_id)
+      : null;
+    if (
+      followup.status === "completed" ||
+      followup.status === "cancelled" ||
+      bookedFollowupAppt?.status === "completed" ||
+      bookedFollowupAppt?.status === "cancelled"
+    ) {
+      reminder.status = "cancelled";
+      reminder.error_message = "Skipped because follow-up or appointment is already completed/cancelled.";
+      reminder.updated_at = new Date().toISOString();
+      continue;
+    }
+
+    // Prevent duplicate delivery if another identical dedupe_key was already sent
+    if (
+      reminder.dedupe_key &&
+      db.followup_reminders.some(
+        (other) =>
+          other.id !== reminder.id &&
+          other.dedupe_key === reminder.dedupe_key &&
+          other.status === "sent"
+      )
+    ) {
+      reminder.status = "cancelled";
+      reminder.error_message = "Duplicate reminder prevented.";
+      reminder.updated_at = new Date().toISOString();
       continue;
     }
 

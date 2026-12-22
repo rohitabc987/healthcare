@@ -23,20 +23,28 @@ import {
 import { BrandLogo } from "@/components/brand/logo";
 import { DemoBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ROLE_LABELS, type UserRole } from "@/lib/constants";
+import { PILOT_FEATURES, ROLE_LABELS, type UserRole } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
 const CLINIC_NAV = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
-  { href: "/dashboard/inbox", label: "WhatsApp Inbox", icon: MessageSquare },
+  ...(PILOT_FEATURES.whatsappInbox
+    ? [{ href: "/dashboard/inbox", label: "WhatsApp Inbox", icon: MessageSquare }]
+    : []),
   { href: "/dashboard/patients", label: "Patients", icon: Users },
   { href: "/dashboard/appointments", label: "Appointments", icon: CalendarDays },
   { href: "/dashboard/followups", label: "Follow-ups", icon: Clock },
   { href: "/dashboard/doctors", label: "Doctors", icon: Stethoscope },
   { href: "/dashboard/staff", label: "Staff", icon: UserCog },
-  { href: "/dashboard/labs", label: "Lab Bookings", icon: FlaskConical },
-  { href: "/dashboard/medicines", label: "Medicine Orders", icon: Pill },
-  { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3 },
+  ...(PILOT_FEATURES.marketplaceModules
+    ? [
+        { href: "/dashboard/labs", label: "Lab Bookings", icon: FlaskConical },
+        { href: "/dashboard/medicines", label: "Medicine Orders", icon: Pill },
+      ]
+    : []),
+  ...(PILOT_FEATURES.extraAnalyticsTab
+    ? [{ href: "/dashboard/analytics", label: "Analytics", icon: BarChart3 }]
+    : []),
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 

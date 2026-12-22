@@ -39,10 +39,40 @@ export async function GET(request: Request) {
     ).length;
 
     const followups = db.followups.filter((f) => f.clinic_id === clinicId);
+    const followupsDueToday = followups.filter(
+      (f) =>
+        f.followup_date === today &&
+        !["completed", "cancelled"].includes(f.status)
+    ).length;
     const pendingFollowups = followups.filter((f) =>
-      ["upcoming", "reminder_sent", "patient_responded", "overdue"].includes(f.status)
+      ["upcoming", "reminder_sent", "patient_responded"].includes(f.status)
+    ).length;
+    const overdueFollowups = followups.filter(
+      (f) =>
+        f.status === "overdue" ||
+        (f.followup_date < today &&
+          !["completed", "cancelled"].includes(f.status))
     ).length;
     const completedFollowups = followups.filter((f) => f.status === "completed").length;
+
+    const pendingOnlineRequests = appts.filter(
+      (a) =>
+        a.status === "requested" &&
+        (a.consultation_mode === "online_audio" ||
+          a.consultation_mode === "online_video" ||
+          a.appointment_type === "teleconsult")
+    ).length;
+    const pendingPhysicalRequests = appts.filter(
+      (a) =>
+        a.status === "requested" &&
+        a.consultation_mode !== "online_audio" &&
+        a.consultation_mode !== "online_video" &&
+        a.appointment_type !== "teleconsult"
+    ).length;
+    const completedAppointments = appts.filter((a) => a.status === "completed").length;
+    const pendingCallbacks = (db.callback_requests || []).filter(
+      (cb) => cb.clinic_id === clinicId && cb.status === "pending"
+    ).length;
 
     const unreadMessages = db.conversations
       .filter((c) => c.clinic_id === clinicId)
@@ -105,8 +135,14 @@ export async function GET(request: Request) {
         newPatients,
         todaysAppointments,
         upcomingAppointments,
+        followupsDueToday,
         pendingFollowups,
+        overdueFollowups,
         completedFollowups,
+        pendingOnlineRequests,
+        pendingPhysicalRequests,
+        completedAppointments,
+        pendingCallbacks,
         unreadMessages,
         pendingLabBookings,
         pendingMedicineOrders,

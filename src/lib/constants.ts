@@ -69,6 +69,7 @@ export type AppointmentStatus =
   | "confirmed"
   | "completed"
   | "cancelled"
+  | "rejected"
   | "no_show";
 
 export type FollowupStatus =
@@ -124,6 +125,7 @@ export const APPOINTMENT_STATUS_META: Record<
   confirmed: { label: "Confirmed", badge: "bg-blue-50 text-blue-700 border-blue-200" },
   completed: { label: "Completed", badge: "bg-emerald-50 text-emerald-700 border-emerald-200" },
   cancelled: { label: "Cancelled", badge: "bg-rose-50 text-rose-700 border-rose-200" },
+  rejected: { label: "Rejected", badge: "bg-rose-100 text-rose-800 border-rose-300" },
   no_show: { label: "No-show", badge: "bg-slate-100 text-slate-700 border-slate-200" },
 };
 
@@ -252,13 +254,29 @@ export function buildClinicPrefillText(clinicCode: string): string {
   return `Hello ${APP_BRAND.name} ${clinicCode.toUpperCase()}`;
 }
 
+/**
+ * PILOT LAUNCH FEATURE FLAGS
+ * ----------------------------------------------------------------------------
+ * Keep the initial pilot focused strictly on what clinics need today.
+ * Flip any flag to `true` later without rewriting or deleting any code.
+ */
+export const PILOT_FEATURES = {
+  /** Clinics enquire for a demo and are onboarded by Super Admin only. */
+  selfServeClinicSignup: false,
+  /** Live real-time WhatsApp chat inbox (paused during pilot to minimize backend/realtime cost). */
+  whatsappInbox: false,
+  /** Diagnostic labs & pharmacy ordering (enable after pilot). */
+  marketplaceModules: false,
+  /** Optional patient web portal (enable after pilot). */
+  patientPortal: false,
+  /** Standalone analytics tab (Overview already displays core metrics & charts). */
+  extraAnalyticsTab: false,
+} as const;
+
 export const PUBLIC_NAV_LINKS = [
   { href: "/", label: "Home" },
   { href: "/for-clinics", label: "For Clinics" },
-  { href: "/for-patients", label: "For Patients" },
-  { href: "/services", label: "Healthcare Services" },
   { href: "/how-it-works", label: "How It Works" },
-  { href: "/about", label: "About Us" },
   { href: "/contact", label: "Contact" },
 ] as const;
 

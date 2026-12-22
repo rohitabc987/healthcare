@@ -133,6 +133,27 @@ export interface PatientConsentRecord {
   updated_at: string;
 }
 
+export interface ConversationBotState {
+  step:
+    | "idle"
+    | "menu"
+    | "followup_menu"
+    | "online_date"
+    | "online_time"
+    | "online_mode"
+    | "online_reason"
+    | "physical_date"
+    | "physical_time"
+    | "physical_reason"
+    | "callback_time";
+  draft?: {
+    preferredDate?: string;
+    preferredTime?: string;
+    mode?: "online_audio" | "online_video";
+    reason?: string;
+  };
+}
+
 export interface ConversationRecord {
   id: string;
   clinic_id: string;
@@ -144,6 +165,7 @@ export interface ConversationRecord {
   unread_count: number;
   status: "open" | "resolved" | "pending_clinic_confirm";
   internal_notes: string | null;
+  bot_state?: ConversationBotState | null;
   is_demo: boolean;
   created_at: string;
   updated_at: string;
@@ -192,13 +214,36 @@ export interface AppointmentRecord {
   start_time: string;
   end_time: string;
   appointment_type: AppointmentType;
-  status: AppointmentStatus;
+  consultation_mode?: "physical" | "online_audio" | "online_video";
+  status: AppointmentStatus | "rejected";
+  reason?: string | null;
   notes: string | null;
   cancellation_reason: string | null;
   created_by: string | null;
   is_demo: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface CallbackRequestRecord {
+  id: string;
+  clinic_id: string;
+  patient_id: string;
+  preferred_time: string;
+  status: "pending" | "completed" | "cancelled";
+  notes: string | null;
+  is_demo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PatientPortalTokenRecord {
+  id: string;
+  token_hash: string;
+  clinic_id: string;
+  patient_id: string;
+  expires_at: string;
+  created_at: string;
 }
 
 export interface FollowupRecord {
@@ -225,6 +270,8 @@ export interface FollowupReminderRecord {
   clinic_id: string;
   patient_id: string;
   scheduled_for: string;
+  stage?: "one_day_before" | "due_date";
+  dedupe_key?: string;
   channel: ConsentChannel;
   template_name: string;
   status: ReminderStatus;

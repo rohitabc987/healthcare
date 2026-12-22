@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import {
+  PILOT_FEATURES,
   WHATSAPP_TEMPLATES,
   type MessageDeliveryStatus,
 } from "@/lib/constants";
@@ -93,6 +94,7 @@ export default function WhatsAppInboxPage() {
   });
 
   const loadConversations = React.useCallback(async () => {
+    if (!PILOT_FEATURES.whatsappInbox) return;
     const params = new URLSearchParams();
     if (search.trim()) params.set("q", search.trim());
     if (filter !== "all") params.set("filter", filter);
@@ -111,8 +113,9 @@ export default function WhatsAppInboxPage() {
     loadConversations();
   }, [loadConversations]);
 
-  // Real-time SSE listener so incoming messages appear without refresh!
+  // Real-time SSE listener (disabled during pilot to keep backend costs minimal)
   React.useEffect(() => {
+    if (!PILOT_FEATURES.whatsappInbox) return;
     const es = new EventSource("/api/realtime/inbox");
     es.onmessage = (event) => {
       try {
@@ -257,6 +260,27 @@ export default function WhatsAppInboxPage() {
           .replace("{{6}}", "https://your-domain.com/call/room-id")
       );
     }
+  }
+
+  if (!PILOT_FEATURES.whatsappInbox) {
+    return (
+      <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-8 text-center">
+        <h1 className="text-xl font-bold text-slate-900">
+          Live WhatsApp Inbox is paused for the pilot
+        </h1>
+        <p className="mt-2 text-sm text-slate-600">
+          To keep backend and realtime costs low during the initial clinic pilot, the live chat inbox is turned off. Automated WhatsApp welcome messages, follow-up reminders, bot menu replies, and appointment notifications continue working without it.
+        </p>
+        <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+          <Link href="/dashboard/appointments">
+            <Button>View Appointment Requests</Button>
+          </Link>
+          <Link href="/dashboard/followups">
+            <Button variant="outline">View Follow-ups</Button>
+          </Link>
+        </div>
+      </div>
+    );
   }
 
   return (

@@ -242,9 +242,9 @@ export function LoginForm({
             )}
 
             <p className="mt-6 text-center text-xs text-slate-500">
-              New clinic?{" "}
-              <Link href="/get-started" className="font-semibold text-sky-700 hover:underline">
-                Register your clinic here
+              Want to onboard your clinic?{" "}
+              <Link href="/contact#book-demo" className="font-semibold text-blue-700 hover:underline">
+                Request a demo
               </Link>
             </p>
           </CardContent>

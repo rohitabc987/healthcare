@@ -42,8 +42,20 @@ export default function PatientPortalPage() {
   const router = useRouter();
   const { showToast } = useToast();
   const [data, setData] = React.useState<PortalData | null>(null);
+  const [linkStatus, setLinkStatus] = React.useState<string | null>(null);
 
   const load = React.useCallback(async () => {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get("token");
+    if (token) {
+      const vRes = await fetch(`/api/patient-portal/verify-link?token=${encodeURIComponent(token)}`);
+      const vJson = await vRes.json();
+      if (!vRes.ok) {
+        setLinkStatus(vJson.error || "Invalid or expired portal link.");
+        return;
+      }
+      setLinkStatus(vJson.message || "Link verified. Please sign in to continue.");
+    }
     const res = await fetch("/api/patient-portal");
     if (res.status === 401 || res.status === 403) {
       router.push("/login");
@@ -93,6 +105,11 @@ export default function PatientPortalPage() {
       </header>
 
       <main className="mx-auto max-w-5xl space-y-6 p-6">
+        {linkStatus && (
+          <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
+            {linkStatus}
+          </div>
+        )}
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
             Welcome, {data?.profile?.full_name || "Patient"}

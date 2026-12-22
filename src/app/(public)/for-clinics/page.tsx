@@ -61,15 +61,15 @@ export default function ForClinicsPage() {
             Designed for independent clinics, specialty practices, and growing polyclinics across India.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link href="/get-started">
+            <Link href="/contact#book-demo">
               <Button size="lg">
-                Start free for your clinic
+                Book a demo
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Button>
             </Link>
             <Link href="/login">
               <Button variant="outline" size="lg">
-                Try with Mobile OTP
+                Clinic Login
               </Button>
             </Link>
           </div>

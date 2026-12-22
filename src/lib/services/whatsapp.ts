@@ -5,6 +5,7 @@ import { commitStore, getStore } from "@/lib/repositories";
 import { isWithin24Hours, maskPhone, normalizePhone } from "@/lib/utils";
 import { sendWhatsAppMessageViaAdapter } from "@/lib/whatsapp/adapter";
 import { recordAuditLog } from "./audit";
+import { handlePatientBotInput } from "./whatsapp-bot";
 import type {
   ClinicRecord,
   ConversationRecord,
@@ -390,6 +391,46 @@ export async function processInboundWhatsAppMessage(
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     });
+  } else if (!isOptOutReply && !isConfirmReply) {
+    // Run WhatsApp-first patient assistant menu & booking state machine
+    const botReply = handlePatientBotInput({
+      clinic,
+      patient,
+      conversation,
+      text: msg.text,
+    });
+    if (botReply) {
+      const sent = await sendWhatsAppMessageViaAdapter({
+        toPhone: normalizedFrom,
+        messageType: "text",
+        body: botReply.replyText,
+        phoneNumberId: clinic.whatsapp_phone_number_id,
+        forceDemo: msg.isDemo,
+      });
+      const ts = new Date().toISOString();
+      db.messages.push({
+        id: generateId(),
+        conversation_id: conversation.id,
+        clinic_id: clinic.id,
+        patient_id: patient.id,
+        wa_message_id: sent.waMessageId || null,
+        direction: "outbound",
+        sender_type: "system",
+        sender_user_id: null,
+        recipient_phone_number_id: clinic.whatsapp_phone_number_id,
+        message_type: botReply.interactiveButtons?.length ? "interactive" : "text",
+        template_name: botReply.templateName ?? null,
+        body: botReply.replyText,
+        delivery_status: sent.success ? "sent" : "failed",
+        failure_reason: sent.error ?? null,
+        is_demo: sent.isDemo,
+        sent_at: ts,
+        created_at: ts,
+        updated_at: ts,
+      });
+      conversation.last_message_preview = botReply.replyText.slice(0, 120);
+      conversation.last_message_at = ts;
+    }
   }
 
   // Notification for clinic inbox

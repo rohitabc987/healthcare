@@ -493,12 +493,26 @@ export function createSeedData(): DatabaseState {
     ],
     webhook_events: [],
     appointments: [
-      { id: appt1Id, clinic_id: clinicAId, patient_id: p1Id, doctor_id: docA1Id, appointment_date: today, start_time: "10:00", end_time: "10:15", appointment_type: "consultation", status: "completed", notes: "General checkup", cancellation_reason: null, created_by: deskAUserId, is_demo: true, created_at: nowIso, updated_at: nowIso },
-      { id: appt2Id, clinic_id: clinicAId, patient_id: p2Id, doctor_id: docA1Id, appointment_date: today, start_time: "11:00", end_time: "11:15", appointment_type: "follow_up", status: "confirmed", notes: "Routine follow-up", cancellation_reason: null, created_by: deskAUserId, is_demo: true, created_at: nowIso, updated_at: nowIso },
-      { id: appt3Id, clinic_id: clinicAId, patient_id: p3Id, doctor_id: docA2Id, appointment_date: addDaysIsoDate(today, 1), start_time: "10:30", end_time: "10:45", appointment_type: "consultation", status: "requested", notes: "Requested via WhatsApp", cancellation_reason: null, created_by: deskAUserId, is_demo: true, created_at: nowIso, updated_at: nowIso },
-      { id: appt4Id, clinic_id: clinicAId, patient_id: p1Id, doctor_id: docA1Id, appointment_date: addDaysIsoDate(today, 2), start_time: "11:30", end_time: "11:45", appointment_type: "follow_up", status: "confirmed", notes: "Follow-up visit", cancellation_reason: null, created_by: ownerAId, is_demo: true, created_at: nowIso, updated_at: nowIso },
-      { id: apptB1Id, clinic_id: clinicBId, patient_id: p4Id, doctor_id: docB1Id, appointment_date: today, start_time: "11:00", end_time: "11:20", appointment_type: "consultation", status: "confirmed", notes: "First consultation", cancellation_reason: null, created_by: ownerBId, is_demo: true, created_at: nowIso, updated_at: nowIso },
+      { id: appt1Id, clinic_id: clinicAId, patient_id: p1Id, doctor_id: docA1Id, appointment_date: today, start_time: "10:00", end_time: "10:15", appointment_type: "consultation", consultation_mode: "physical", status: "completed", reason: "General checkup", notes: "General checkup", cancellation_reason: null, created_by: deskAUserId, is_demo: true, created_at: nowIso, updated_at: nowIso },
+      { id: appt2Id, clinic_id: clinicAId, patient_id: p2Id, doctor_id: docA1Id, appointment_date: today, start_time: "11:00", end_time: "11:15", appointment_type: "follow_up", consultation_mode: "physical", status: "confirmed", reason: "Routine follow-up", notes: "Routine follow-up", cancellation_reason: null, created_by: deskAUserId, is_demo: true, created_at: nowIso, updated_at: nowIso },
+      { id: appt3Id, clinic_id: clinicAId, patient_id: p3Id, doctor_id: docA2Id, appointment_date: addDaysIsoDate(today, 1), start_time: "10:30", end_time: "10:45", appointment_type: "teleconsult", consultation_mode: "online_video", status: "requested", reason: "Follow-up fever review", notes: "Requested via WhatsApp", cancellation_reason: null, created_by: deskAUserId, is_demo: true, created_at: nowIso, updated_at: nowIso },
+      { id: appt4Id, clinic_id: clinicAId, patient_id: p1Id, doctor_id: docA1Id, appointment_date: addDaysIsoDate(today, 2), start_time: "11:30", end_time: "11:45", appointment_type: "follow_up", consultation_mode: "physical", status: "confirmed", reason: "Follow-up visit", notes: "Follow-up visit", cancellation_reason: null, created_by: ownerAId, is_demo: true, created_at: nowIso, updated_at: nowIso },
+      { id: apptB1Id, clinic_id: clinicBId, patient_id: p4Id, doctor_id: docB1Id, appointment_date: today, start_time: "11:00", end_time: "11:20", appointment_type: "consultation", consultation_mode: "physical", status: "confirmed", reason: "First consultation", notes: "First consultation", cancellation_reason: null, created_by: ownerBId, is_demo: true, created_at: nowIso, updated_at: nowIso },
     ],
+    callback_requests: [
+      {
+        id: "cb-1",
+        clinic_id: clinicAId,
+        patient_id: p2Id,
+        preferred_time: "Today, 5:00 PM – 6:00 PM",
+        status: "pending",
+        notes: "Requested via WhatsApp",
+        is_demo: true,
+        created_at: nowIso,
+        updated_at: nowIso,
+      },
+    ],
+    patient_portal_tokens: [],
     followups: [
       {
         id: fu1Id,

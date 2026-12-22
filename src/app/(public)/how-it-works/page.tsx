@@ -75,15 +75,15 @@ export default function HowItWorksPage() {
           ))}
         </ol>
         <div className="mt-10 flex flex-wrap justify-center gap-3">
-          <Link href="/get-started">
+          <Link href="/contact#book-demo">
             <Button size="lg">
-              Start free for your clinic
+              Book a demo
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Button>
           </Link>
           <Link href="/login">
             <Button variant="outline" size="lg">
-              Try Demo Workspace
+              Clinic Login
             </Button>
           </Link>
         </div>
