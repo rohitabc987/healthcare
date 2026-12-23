@@ -19,9 +19,17 @@ export interface UserRecord {
   email: string;
   full_name: string;
   phone: string | null;
-  password_hash: string | null;
+  /** Sparse: omitted for regular patients (defaults to "patient" at read time). */
+  role?: UserRole;
+  /** Sparse: stored only when user belongs to a specific clinic. */
+  clinic_id?: string | null;
+  /** Sparse: stored only when user maps to a doctor profile. */
+  doctor_id?: string | null;
+  /** Compact normalized tokens for cheap Admin/staff search. */
+  search_tokens?: string[];
+  password_hash?: string | null;
   is_active: boolean;
-  is_demo: boolean;
+  is_demo?: boolean;
   last_login_at: string | null;
   created_at: string;
   updated_at: string;
@@ -93,6 +101,9 @@ export interface DoctorAvailabilityRecord {
 
 export interface PatientRecord {
   id: string;
+  /** Random opaque Health ID (NVG-XXXX-XXXX) — never derived from phone number. */
+  health_id?: string;
+  abha_id?: string | null;
   user_id: string | null;
   full_name: string;
   phone: string;
@@ -101,6 +112,10 @@ export interface PatientRecord {
   gender: "male" | "female" | "other" | "prefer_not_to_say" | null;
   email: string | null;
   city: string | null;
+  /** Internal/Admin/Patient only — ALWAYS stripped from clinic API responses. */
+  clinic_ids?: string[];
+  search_tokens?: string[];
+  clinic_search_tokens?: string[];
   is_demo: boolean;
   created_at: string;
   updated_at: string;

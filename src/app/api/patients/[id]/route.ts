@@ -9,6 +9,11 @@ import {
 } from "@/lib/auth/guards";
 import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
+import {
+  buildClinicSearchTokens,
+  buildPatientSearchTokens,
+  sanitizePatientForClinic,
+} from "@/lib/services/patient-identity";
 import { normalizePhone } from "@/lib/utils";
 
 const patchSchema = z.object({
@@ -85,7 +90,7 @@ export async function GET(
       .slice(0, 20);
 
     return NextResponse.json({
-      patient,
+      patient: sanitizePatientForClinic(patient as unknown as Record<string, unknown>),
       clinicPatient: link,
       consents,
       appointments,
@@ -146,6 +151,19 @@ export async function PATCH(
     if (parsed.data.gender !== undefined) patient.gender = parsed.data.gender;
     if (parsed.data.email !== undefined) patient.email = parsed.data.email || null;
     if (parsed.data.city !== undefined) patient.city = parsed.data.city;
+    if (parsed.data.fullName || parsed.data.phone) {
+      const tokens = buildPatientSearchTokens({
+        fullName: patient.full_name,
+        phone: patient.phone,
+        healthId: patient.health_id ?? null,
+        clinicPatientCode: link.clinic_patient_code,
+      });
+      patient.search_tokens = tokens;
+      const cIds = patient.clinic_ids?.length ? patient.clinic_ids : [clinicId];
+      patient.clinic_search_tokens = cIds.flatMap((cid) =>
+        buildClinicSearchTokens(cid, tokens)
+      );
+    }
     patient.updated_at = new Date().toISOString();
 
     if (parsed.data.administrativeNotes !== undefined) {
@@ -164,7 +182,10 @@ export async function PATCH(
     });
     await flushPilotDb(["patients", "clinic_patients", "audit_logs"]);
 
-    return NextResponse.json({ patient, clinicPatient: link });
+    return NextResponse.json({
+      patient: sanitizePatientForClinic(patient as unknown as Record<string, unknown>),
+      clinicPatient: link,
+    });
   } catch (err) {
     return handleApiError(err);
   }

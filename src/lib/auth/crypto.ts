@@ -82,3 +82,18 @@ export function verifyMetaWebhookSignature(
 export function generateId(): string {
   return crypto.randomUUID();
 }
+
+const SHORT_ID_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+/**
+ * Generates an 8-character cryptographically random, unambiguous ID
+ * (32^8 = ~1.09 trillion combinations; far safer than 8-bit which is only 256).
+ */
+export function generateShortId(length = 8): string {
+  const bytes = crypto.randomBytes(length);
+  let out = "";
+  for (let i = 0; i < length; i++) {
+    out += SHORT_ID_ALPHABET[bytes[i] % SHORT_ID_ALPHABET.length];
+  }
+  return out;
+}

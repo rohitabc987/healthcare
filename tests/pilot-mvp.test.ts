@@ -21,6 +21,13 @@ import {
   processDueFollowupReminders,
 } from "../src/lib/services/operations";
 import {
+  buildClinicSearchTokens,
+  buildPatientSearchTokens,
+  buildUserSearchTokens,
+  generateHealthId,
+  sanitizePatientForClinic,
+} from "../src/lib/services/patient-identity";
+import {
   createPatientPortalLink,
   verifyPatientPortalToken,
 } from "../src/lib/services/portal-token";
@@ -354,5 +361,67 @@ describe("Phase 8 — WhatsApp-First Clinic Pilot MVP Tests (7 Scenarios)", () =
       if (prevLang !== undefined) process.env.WHATSAPP_OTP_TEMPLATE_LANGUAGE = prevLang;
       else delete process.env.WHATSAPP_OTP_TEMPLATE_LANGUAGE;
     }
+  });
+
+  it("Test 9: Opaque Health ID, search tokens, clinic isolation tokens & privacy stripping", () => {
+    const h1 = generateHealthId();
+    const h2 = generateHealthId();
+    assert.match(h1, /^NVG-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+    assert.notEqual(h1, h2); // Distinct IDs even for family members sharing 1 phone
+    assert.ok(!h1.includes("9839")); // Never leaks phone number digits
+
+    const tokens = buildPatientSearchTokens({
+      fullName: "Rahul Sharma",
+      phone: "919839112233",
+      healthId: h1,
+      clinicPatientCode: "KNP-0001",
+    });
+    assert.ok(tokens.includes("919839112233"));
+    assert.ok(tokens.includes("9839112233"));
+    assert.ok(tokens.includes("2233"));
+    assert.ok(tokens.includes(h1.toLowerCase()));
+    assert.ok(tokens.includes(h1.slice(-4).toLowerCase())); // last 4 of Health ID
+    assert.ok(tokens.includes("knp-0001"));
+    assert.ok(tokens.includes("0001")); // last 4 of clinic code
+    assert.ok(tokens.includes("rahul sharma"));
+    assert.ok(tokens.includes("rahul"));
+    assert.ok(tokens.includes("sharma"));
+    // No noisy 2-letter prefix bloat!
+    assert.equal(tokens.includes("ra"), false);
+    assert.equal(tokens.includes("sh"), false);
+    assert.equal(tokens.length, 10);
+
+    const userTokens = buildUserSearchTokens({
+      userId: "HT9S4ZU5",
+      fullName: "Dr. Arvind Verma",
+      phone: "919839001101",
+      email: "919839001101@phone.local",
+    });
+    assert.ok(userTokens.includes("919839001101"));
+    assert.ok(userTokens.includes("9839001101"));
+    assert.ok(userTokens.includes("1101"));
+    assert.ok(userTokens.includes("ht9s4zu5"));
+    assert.ok(userTokens.includes("4zu5")); // last 4 of 8-char user ID
+    assert.ok(userTokens.includes("arvind verma"));
+    assert.ok(userTokens.includes("arvind"));
+    assert.ok(userTokens.includes("verma"));
+    assert.equal(userTokens.includes("919839001101@phone.local"), false);
+
+    const clinicTokens = buildClinicSearchTokens("c1", tokens);
+    assert.ok(clinicTokens.includes("c1:rahul"));
+    assert.ok(clinicTokens.includes("c1:2233"));
+
+    const sanitized = sanitizePatientForClinic({
+      id: "p1",
+      full_name: "Rahul Sharma",
+      health_id: h1,
+      clinic_ids: ["c1", "c2"],
+      search_tokens: tokens,
+      clinic_search_tokens: clinicTokens,
+    });
+    assert.equal("clinic_ids" in sanitized, false);
+    assert.equal("search_tokens" in sanitized, false);
+    assert.equal("clinic_search_tokens" in sanitized, false);
+    assert.equal(sanitized.health_id, h1);
   });
 });

@@ -6,7 +6,6 @@ import { getServerConfig } from "@/lib/env";
 import {
   firestoreFindUserByPhone,
   getStore,
-  hydratePilotDb,
 } from "@/lib/repositories";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { normalizePhone } from "@/lib/utils";
@@ -60,10 +59,9 @@ export async function POST(request: Request) {
     });
   }
 
-  // Verify user exists & is active BEFORE sending any paid WhatsApp OTP message
+  // Direct 1-read Firestore lookup (no full-collection scan!) before sending any paid WhatsApp OTP
   let isActive = true;
   if (cfg.appMode === "production") {
-    await hydratePilotDb(["users"]);
     const fsUser = (await firestoreFindUserByPhone(phone)) as
       | { is_active?: boolean }
       | null;

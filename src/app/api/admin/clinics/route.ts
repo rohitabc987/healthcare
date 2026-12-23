@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { generateId } from "@/lib/auth/crypto";
+import { generateId, generateShortId } from "@/lib/auth/crypto";
 import { assertRole, handleApiError, requireSession } from "@/lib/auth/guards";
 import { getServerConfig, isDemoMode } from "@/lib/env";
 import {
@@ -11,6 +11,7 @@ import {
   syncFirebaseUserClaims,
 } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
+import { buildUserSearchTokens } from "@/lib/services/patient-identity";
 import { generateClinicCode, normalizePhone } from "@/lib/utils";
 
 const onboardSchema = z.object({
@@ -70,8 +71,7 @@ export async function POST(request: Request) {
     const cfg = getServerConfig();
     const demoFlag = isDemoMode();
     const normalizedPhone = normalizePhone(parsed.data.phone);
-    const email =
-      parsed.data.email?.trim().toLowerCase() || `${normalizedPhone}@phone.local`;
+    const email = parsed.data.email?.trim().toLowerCase() || "";
 
     if (
       db.users.some((u) => u.phone && normalizePhone(u.phone) === normalizedPhone)
@@ -87,7 +87,7 @@ export async function POST(request: Request) {
 
     const nowIso = new Date().toISOString();
     const clinicId = generateId();
-    const ownerUserId = generateId();
+    const ownerUserId = generateShortId(8);
     const doctorId = generateId();
 
     let clinicCode = generateClinicCode(parsed.data.clinicName, parsed.data.city);
@@ -146,9 +146,16 @@ export async function POST(request: Request) {
       email,
       full_name: parsed.data.ownerName.trim(),
       phone: normalizedPhone,
-      password_hash: null, // Mobile OTP login only
+      role: "clinic_owner",
+      clinic_id: clinicId,
+      doctor_id: doctorId,
+      search_tokens: buildUserSearchTokens({
+        userId: ownerUserId,
+        fullName: parsed.data.ownerName.trim(),
+        phone: normalizedPhone,
+        email,
+      }),
       is_active: true,
-      is_demo: demoFlag,
       last_login_at: null,
       created_at: nowIso,
       updated_at: nowIso,

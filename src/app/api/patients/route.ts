@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { generateId } from "@/lib/auth/crypto";
+import { generateId, generateShortId } from "@/lib/auth/crypto";
 import {
   assertRole,
   handleApiError,
@@ -11,6 +11,11 @@ import { APP_BRAND } from "@/lib/constants";
 import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
 import { scheduleFollowupWithReminder } from "@/lib/services/operations";
+import {
+  buildClinicSearchTokens,
+  buildPatientSearchTokens,
+  sanitizePatientForClinic,
+} from "@/lib/services/patient-identity";
 import { sendClinicWhatsAppMessage } from "@/lib/services/whatsapp";
 import { buildWelcomeMessage } from "@/lib/services/whatsapp-bot";
 import { normalizePhone, todayIsoDate } from "@/lib/utils";
@@ -72,7 +77,11 @@ export async function GET(request: Request) {
         ).length;
 
         return {
-          ...patient,
+          ...sanitizePatientForClinic(patient as unknown as Record<string, unknown>),
+          full_name: patient.full_name,
+          phone: patient.phone,
+          health_id: patient.health_id ?? null,
+          created_at: patient.created_at,
           clinic_patient_id: cp.id,
           clinic_patient_code: cp.clinic_patient_code,
           registered_via: cp.registered_via,
@@ -87,7 +96,7 @@ export async function GET(request: Request) {
       .filter((p): p is NonNullable<typeof p> => Boolean(p))
       .filter((p) => {
         if (!q) return true;
-        return `${p.full_name} ${p.phone} ${p.clinic_patient_code}`
+        return `${p.full_name} ${p.phone} ${p.health_id || ""} ${p.clinic_patient_code}`
           .toLowerCase()
           .includes(q);
       })
@@ -146,30 +155,45 @@ export async function POST(request: Request) {
     }
 
     const nowIso = new Date().toISOString();
-    const patientId = generateId();
+    const patientId = generateShortId(8);
+    const count = db.clinic_patients.filter((cp) => cp.clinic_id === clinicId).length + 1;
+    const prefix = clinic.clinic_code.slice(0, 3).toUpperCase();
+    const clinicPatientCode = `${prefix}-${String(count).padStart(4, "0")}`;
+    const healthId = `NVG-${patientId.slice(0, 4)}-${patientId.slice(4)}`;
+    const fullName = parsed.data.fullName.trim();
+    const searchTokens = buildPatientSearchTokens({
+      fullName,
+      phone,
+      healthId,
+      clinicPatientCode,
+    });
+    const clinicSearchTokens = buildClinicSearchTokens(clinicId, searchTokens);
+
     const patient = {
       id: patientId,
+      health_id: healthId,
       user_id: null,
-      full_name: parsed.data.fullName.trim(),
+      full_name: fullName,
       phone,
       age: parsed.data.age ?? null,
       date_of_birth: null,
       gender: parsed.data.gender ?? null,
       email: parsed.data.email?.trim() || null,
       city: parsed.data.city?.trim() || clinic.city,
+      clinic_ids: [clinicId],
+      search_tokens: searchTokens,
+      clinic_search_tokens: clinicSearchTokens,
       is_demo: clinic.is_demo,
       created_at: nowIso,
       updated_at: nowIso,
     };
     db.patients.unshift(patient);
 
-    const count = db.clinic_patients.filter((cp) => cp.clinic_id === clinicId).length + 1;
-    const prefix = clinic.clinic_code.slice(0, 3).toUpperCase();
     const clinicPatient = {
       id: generateId(),
       clinic_id: clinicId,
       patient_id: patientId,
-      clinic_patient_code: `${prefix}-${String(count).padStart(4, "0")}`,
+      clinic_patient_code: clinicPatientCode,
       registered_via: "manual" as const,
       onboarding_state: "confirmed" as const,
       last_visit_at: null,
@@ -269,7 +293,7 @@ export async function POST(request: Request) {
     ]);
     return NextResponse.json(
       {
-        patient,
+        patient: sanitizePatientForClinic(patient as unknown as Record<string, unknown>),
         clinicPatient,
         followup,
         welcomeStatus,

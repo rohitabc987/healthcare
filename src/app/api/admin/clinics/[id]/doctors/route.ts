@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { generateId } from "@/lib/auth/crypto";
+import { generateId, generateShortId } from "@/lib/auth/crypto";
 import { assertRole, handleApiError, requireSession } from "@/lib/auth/guards";
-import { isDemoMode } from "@/lib/env";
 import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
+import { buildUserSearchTokens } from "@/lib/services/patient-identity";
 import { normalizePhone } from "@/lib/utils";
 
 const schema = z.object({
@@ -50,9 +50,8 @@ export async function POST(
     }
 
     const nowIso = new Date().toISOString();
-    const userId = generateId();
+    const userId = generateShortId(8);
     const doctorId = generateId();
-    const demoFlag = isDemoMode();
 
     const doctor = {
       id: doctorId,
@@ -70,12 +69,18 @@ export async function POST(
 
     db.users.push({
       id: userId,
-      email: `${normalizedPhone}@phone.local`,
+      email: "",
       full_name: parsed.data.fullName.trim(),
       phone: normalizedPhone,
-      password_hash: null,
+      role: "doctor",
+      clinic_id: clinicId,
+      doctor_id: doctorId,
+      search_tokens: buildUserSearchTokens({
+        userId,
+        fullName: parsed.data.fullName.trim(),
+        phone: normalizedPhone,
+      }),
       is_active: true,
-      is_demo: demoFlag,
       last_login_at: null,
       created_at: nowIso,
       updated_at: nowIso,

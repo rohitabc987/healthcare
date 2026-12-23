@@ -1,10 +1,14 @@
 import { APP_BRAND, type MessageDeliveryStatus } from "@/lib/constants";
-import { generateId } from "@/lib/auth/crypto";
+import { generateId, generateShortId } from "@/lib/auth/crypto";
 import { emitInboxEvent } from "@/lib/realtime/events";
 import { commitStore, getStore } from "@/lib/repositories";
 import { isWithin24Hours, maskPhone, normalizePhone } from "@/lib/utils";
 import { sendWhatsAppMessageViaAdapter } from "@/lib/whatsapp/adapter";
 import { recordAuditLog } from "./audit";
+import {
+  buildClinicSearchTokens,
+  buildPatientSearchTokens,
+} from "./patient-identity";
 import { handlePatientBotInput } from "./whatsapp-bot";
 import type {
   ClinicRecord,
@@ -106,30 +110,44 @@ function findOrCreatePatientForClinic(params: {
 
   // Create a distinct patient identity scoped to this clinic relationship
   const nowIso = new Date().toISOString();
-  const patientId = generateId();
+  const patientId = generateShortId(8);
+  const count = db.clinic_patients.filter((cp) => cp.clinic_id === params.clinic.id).length + 1;
+  const prefix = params.clinic.clinic_code.slice(0, 3).toUpperCase();
+  const clinicPatientCode = `${prefix}-${String(count).padStart(4, "0")}`;
+  const fullName = params.profileName?.trim() || `WhatsApp Patient (${maskPhone(phone)})`;
+  const healthId = `NVG-${patientId.slice(0, 4)}-${patientId.slice(4)}`;
+  const searchTokens = buildPatientSearchTokens({
+    fullName,
+    phone,
+    healthId,
+    clinicPatientCode,
+  });
+
   const patient = {
     id: patientId,
+    health_id: healthId,
     user_id: null,
-    full_name: params.profileName?.trim() || `WhatsApp Patient (${maskPhone(phone)})`,
+    full_name: fullName,
     phone,
     age: null,
     date_of_birth: null,
     gender: null,
     email: null,
     city: params.clinic.city,
+    clinic_ids: [params.clinic.id],
+    search_tokens: searchTokens,
+    clinic_search_tokens: buildClinicSearchTokens(params.clinic.id, searchTokens),
     is_demo: params.isDemo,
     created_at: nowIso,
     updated_at: nowIso,
   };
   db.patients.push(patient);
 
-  const count = db.clinic_patients.filter((cp) => cp.clinic_id === params.clinic.id).length + 1;
-  const prefix = params.clinic.clinic_code.slice(0, 3).toUpperCase();
   const clinicPatient = {
     id: generateId(),
     clinic_id: params.clinic.id,
     patient_id: patientId,
-    clinic_patient_code: `${prefix}-${String(count).padStart(4, "0")}`,
+    clinic_patient_code: clinicPatientCode,
     registered_via: "whatsapp_qr" as const,
     onboarding_state: params.confirmed
       ? ("confirmed" as const)

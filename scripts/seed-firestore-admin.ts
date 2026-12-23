@@ -55,10 +55,41 @@ const db =
     ? getFirestore(app, databaseId)
     : getFirestore(app);
 
+function generateShortId(length = 8): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.randomBytes(length);
+  let out = "";
+  for (let i = 0; i < length; i++) {
+    out += alphabet[bytes[i] % alphabet.length];
+  }
+  return out;
+}
+
+function buildUserSearchTokens(userId: string, fullName: string, phone: string): string[] {
+  const tokens = new Set<string>();
+  const digits = phone.replace(/\D/g, "");
+  if (digits) {
+    tokens.add(digits);
+    if (digits.length === 12 && digits.startsWith("91")) tokens.add(digits.slice(2));
+    if (digits.length >= 4) tokens.add(digits.slice(-4));
+  }
+  if (userId) {
+    const uid = userId.toLowerCase();
+    tokens.add(uid);
+    if (uid.length >= 4) tokens.add(uid.slice(-4));
+  }
+  const cleaned = fullName.toLowerCase().replace(/^dr\.?\s+/i, "").replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+  if (cleaned) {
+    tokens.add(cleaned);
+    for (const w of cleaned.split(" ")) if (w.length >= 2) tokens.add(w);
+  }
+  return Array.from(tokens);
+}
+
 async function run() {
   const existing = await db.collection("users").where("phone", "==", phone).limit(1).get();
   const nowIso = new Date().toISOString();
-  const userId = existing.empty ? crypto.randomUUID() : existing.docs[0].id;
+  const userId = existing.empty ? generateShortId(8) : existing.docs[0].id;
 
   await db
     .collection("users")
@@ -67,12 +98,10 @@ async function run() {
       {
         id: userId,
         phone,
-        email: `${phone}@phone.local`,
         full_name: fullName,
         role: "super_admin",
-        clinic_id: null,
+        search_tokens: buildUserSearchTokens(userId, fullName, phone),
         is_active: true,
-        is_demo: false,
         created_at: nowIso,
         updated_at: nowIso,
       },

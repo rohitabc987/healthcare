@@ -1,175 +1,20 @@
 rules_version = '2';
 
 // ============================================================================
-// Firestore Security Rules — Multi-Tenant Healthcare Platform
-// Enforces clinic isolation and blocks receptionists from clinical records.
-// Server API routes use Firebase Admin SDK after validating session + RBAC.
+// Firestore Security Rules — Strict Server-Only Lockdown
+// ----------------------------------------------------------------------------
+// All reads and writes are executed exclusively through authenticated Next.js
+// server API routes using Firebase Admin SDK (after verifying the HttpOnly
+// HMAC-signed session cookie, user role, and clinic_id).
+//
+// Blocking all direct client SDK access prevents any data exfiltration from
+// browser DevTools Console even when public NEXT_PUBLIC_FIREBASE_* config is
+// visible in the client bundle.
 // ============================================================================
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isSuperAdmin() {
-      return isSignedIn() && request.auth.token.role == 'super_admin';
-    }
-
-    function isMemberOfClinic(clinicId) {
-      return isSignedIn() && (
-        isSuperAdmin() ||
-        request.auth.token.clinicId == clinicId
-      );
-    }
-
-    function isClinicalStaff(clinicId) {
-      return isSignedIn() && (
-        isSuperAdmin() ||
-        (request.auth.token.clinicId == clinicId &&
-          request.auth.token.role in ['clinic_owner', 'doctor'])
-      );
-    }
-
-    // Users can only read their own profile (Admin SDK manages writes)
-    match /users/{userId} {
-      allow read: if isSignedIn() && (request.auth.uid == userId || isSuperAdmin());
-      allow write: if false;
-    }
-
-    // Clinics
-    match /clinics/{clinicId} {
-      allow read: if isMemberOfClinic(clinicId);
-      allow write: if false; // Written exclusively via validated API routes
-    }
-
-    // Doctors & availability (clinic-scoped)
-    match /doctors/{doctorId} {
-      allow read: if isMemberOfClinic(resource.data.clinic_id);
-      allow write: if false;
-    }
-    match /doctor_availability/{slotId} {
-      allow read: if isMemberOfClinic(resource.data.clinic_id);
-      allow write: if false;
-    }
-
-    // Clinic staff
-    match /clinic_staff/{staffId} {
-      allow read: if isMemberOfClinic(resource.data.clinic_id);
-      allow write: if false;
-    }
-
-    // Patients & clinic relationships
-    match /patients/{patientId} {
-      allow read: if isSuperAdmin() || (isSignedIn() && resource.data.user_id == request.auth.uid);
-      allow write: if false;
-    }
-    match /clinic_patients/{linkId} {
-      allow read: if isMemberOfClinic(resource.data.clinic_id);
-      allow write: if false;
-    }
-    match /patient_consents/{consentId} {
-      allow read: if isMemberOfClinic(resource.data.clinic_id);
-      allow write: if false;
-    }
-
-    // Conversations & Messages (enables Firestore Realtime inbox listener)
-    match /conversations/{conversationId} {
-      allow read: if isMemberOfClinic(resource.data.clinic_id);
-      allow write: if false;
-    }
-    match /messages/{messageId} {
-      allow read: if isMemberOfClinic(resource.data.clinic_id);
-      allow write: if false;
-    }
-
-    // Webhook events: strictly server-only / Super Admin read
-    match /webhook_events/{eventId} {
-      allow read: if isSuperAdmin();
-      allow write: if false;
-    }
-
-    // Appointments & Follow-ups
-    match /appointments/{appointmentId} {
-      allow read: if isMemberOfClinic(resource.data.clinic_id);
-      allow write: if false;
-    }
-    match /followups/{followupId} {
-      allow read: if isMemberOfClinic(resource.data.clinic_id);
-      allow write: if false;
-    }
-    match /followup_reminders/{reminderId} {
-      allow read: if isMemberOfClinic(resource.data.clinic_id);
-      allow write: if false;
-    }
-
-    // Callback requests & Consultation records (strictly tenant/role scoped)
-    match /callback_requests/{callbackId} {
-      allow read: if isMemberOfClinic(resource.data.clinic_id);
-      allow write: if false;
-    }
-    match /consultation_records/{recordId} {
-      allow read: if isClinicalStaff(resource.data.clinic_id) ||
-        (isSignedIn() && resource.data.patient_user_id == request.auth.uid);
-      allow write: if false;
-    }
-    match /patient_portal_tokens/{tokenId} {
-      allow read, write: if false; // Server Admin SDK only (never expose hashes)
-    }
-
-    // Prescriptions: STRICTLY restricted to clinical staff (doctor / owner / super_admin)
-    match /prescriptions/{prescriptionId} {
-      allow read: if isClinicalStaff(resource.data.clinic_id);
-      allow write: if false;
-    }
-
-    // Marketplace catalogues (approved only for non-admins)
-    match /laboratories/{labId} {
-      allow read: if isSignedIn() && (resource.data.approval_status == 'approved' || isSuperAdmin());
-      allow write: if false;
-    }
-    match /lab_tests/{testId} {
-      allow read: if isSignedIn();
-      allow write: if false;
-    }
-    match /pharmacies/{pharmacyId} {
-      allow read: if isSignedIn() && (resource.data.approval_status == 'approved' || isSuperAdmin());
-      allow write: if false;
-    }
-
-    // Lab & Medicine orders (clinic-scoped)
-    match /lab_orders/{orderId} {
-      allow read: if isMemberOfClinic(resource.data.clinic_id);
-      allow write: if false;
-    }
-    match /medicine_orders/{orderId} {
-      allow read: if isMemberOfClinic(resource.data.clinic_id);
-      allow write: if false;
-    }
-
-    // Audit logs & OTP challenges: server-only (Super Admin can read audit logs)
-    match /audit_logs/{logId} {
-      allow read: if isSuperAdmin();
-      allow write: if false;
-    }
-    match /otp_challenges/{challengeId} {
-      allow read, write: if false;
-    }
-
-    // Subscription plans (public catalog read)
-    match /subscription_plans/{planId} {
-      allow read: if true;
-      allow write: if false;
-    }
-    match /clinic_subscriptions/{subId} {
-      allow read: if isMemberOfClinic(resource.data.clinic_id);
-      allow write: if false;
-    }
-
-    // Default deny
     match /{document=**} {
       allow read, write: if false;
     }
   }
 }
-

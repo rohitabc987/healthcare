@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { generateId } from "@/lib/auth/crypto";
+import { generateId, generateShortId } from "@/lib/auth/crypto";
 import {
   assertRole,
   handleApiError,
   requireClinicContext,
   requireSession,
 } from "@/lib/auth/guards";
-import { isDemoMode } from "@/lib/env";
 import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
+import { buildUserSearchTokens } from "@/lib/services/patient-identity";
 import { normalizePhone } from "@/lib/utils";
 
 const inviteSchema = z.object({
@@ -76,17 +76,23 @@ export async function POST(request: Request) {
       );
     }
 
-    const email = parsed.data.email?.trim().toLowerCase() || `${phone}@phone.local`;
+    const email = parsed.data.email?.trim().toLowerCase() || "";
     const nowIso = new Date().toISOString();
-    const userId = generateId();
+    const userId = generateShortId(8);
     db.users.push({
       id: userId,
       email,
       full_name: parsed.data.fullName.trim(),
       phone,
-      password_hash: null, // Mobile OTP login only
+      role: parsed.data.staffRole,
+      clinic_id: clinicId,
+      search_tokens: buildUserSearchTokens({
+        userId,
+        fullName: parsed.data.fullName.trim(),
+        phone,
+        email,
+      }),
       is_active: true,
-      is_demo: isDemoMode(),
       last_login_at: null,
       created_at: nowIso,
       updated_at: nowIso,

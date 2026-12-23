@@ -10,8 +10,10 @@ import { getServerConfig } from "@/lib/env";
 import {
   commitStore,
   firestoreFindUserByPhone,
+  firestoreGetDoc,
+  firestoreSetDoc,
+  getFirebaseAdminDb,
   getStore,
-  hydratePilotDb,
   syncFirebaseUserClaims,
 } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
@@ -106,13 +108,12 @@ export async function POST(request: Request) {
     }
   }
 
-  // Production Cloud Firestore lookup (works for BOTH WhatsApp OTP & Firebase Phone Auth!)
+  // Production Cloud Firestore direct 1-3 read lookup (no full-collection scans!)
   if (cfg.appMode === "production") {
-    await hydratePilotDb(["users", "user_roles", "clinics"]);
     const fsUser = (await firestoreFindUserByPhone(verifiedPhone)) as
       | {
           id: string;
-          email?: string;
+          email?: string | null;
           full_name?: string;
           role?: UserRole;
           clinic_id?: string | null;
@@ -139,31 +140,76 @@ export async function POST(request: Request) {
       );
     }
 
-    const memDb = getStore();
-    const roleRow = memDb.user_roles.find((r) => r.user_id === fsUser.id);
-    const role = (fsUser.role || roleRow?.role || "patient") as UserRole;
-    const clinicId = fsUser.clinic_id ?? roleRow?.clinic_id ?? null;
-    const clinicRow = clinicId
-      ? memDb.clinics.find((c) => c.id === clinicId)
-      : undefined;
+    // Sparse user model: default omitted role -> "patient". Fall back to legacy
+    // user_roles collection ONLY if an older account has no inline role field.
+    let role: UserRole = fsUser.role ?? "patient";
+    let clinicId: string | null = fsUser.clinic_id ?? null;
+    if (!fsUser.role) {
+      const legacyRoleSnap = await getFirebaseAdminDb()
+        .collection("user_roles")
+        .where("user_id", "==", fsUser.id)
+        .limit(1)
+        .get();
+      if (!legacyRoleSnap.empty) {
+        const lr = legacyRoleSnap.docs[0].data() as {
+          role?: UserRole;
+          clinic_id?: string | null;
+        };
+        if (lr.role) role = lr.role;
+        if (clinicId === null && lr.clinic_id) clinicId = lr.clinic_id;
+      }
+    }
+
+    // Enforce suspended/deactivated clinic check on production login (1 read)
+    let clinicName = fsUser.clinic_name ?? null;
+    let clinicCode = fsUser.clinic_code ?? null;
+    if (clinicId) {
+      const clinicDoc = await firestoreGetDoc<{
+        name?: string;
+        clinic_code?: string;
+        status?: string;
+      }>("clinics", clinicId);
+      if (
+        clinicDoc &&
+        (clinicDoc.status === "suspended" || clinicDoc.status === "deactivated") &&
+        role !== "super_admin"
+      ) {
+        return NextResponse.json(
+          { error: `Clinic account is currently ${clinicDoc.status}. Contact support.` },
+          { status: 403 }
+        );
+      }
+      clinicName = clinicDoc?.name ?? clinicName;
+      clinicCode = clinicDoc?.clinic_code ?? clinicCode;
+    }
+
+    // Record last login timestamp (1 write)
+    try {
+      await firestoreSetDoc("users", fsUser.id, {
+        last_login_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      });
+    } catch {
+      // Non-fatal
+    }
 
     if (firebaseUid) {
       try {
         await syncFirebaseUserClaims(firebaseUid, { role, clinicId });
       } catch {
-        // Non-fatal; session cookie still enforces RBAC on every API route
+        // Non-fatal; HttpOnly session cookie still enforces RBAC on every API route
       }
     }
 
     const userId = firebaseUid || fsUser.id;
     const session = buildSessionPayload({
       userId,
-      email: fsUser.email || `${verifiedPhone}@phone.local`,
+      email: fsUser.email || "",
       fullName: fsUser.full_name || verifiedPhone,
       role,
       clinicId,
-      clinicName: fsUser.clinic_name ?? clinicRow?.name ?? null,
-      clinicCode: fsUser.clinic_code ?? clinicRow?.clinic_code ?? null,
+      clinicName,
+      clinicCode,
       isDemo: false,
     });
 
@@ -245,7 +291,7 @@ export async function POST(request: Request) {
     clinicId: clinic?.id ?? null,
     clinicName: clinic?.name ?? null,
     clinicCode: clinic?.clinic_code ?? null,
-    isDemo: user.is_demo,
+    isDemo: Boolean(user.is_demo),
   });
 
   recordAuditLog({
@@ -276,7 +322,7 @@ export async function POST(request: Request) {
       clinicId: clinic?.id ?? null,
       clinicName: clinic?.name ?? null,
       clinicCode: clinic?.clinic_code ?? null,
-      isDemo: user.is_demo,
+      isDemo: Boolean(user.is_demo),
     },
     redirectTo,
     verifyMethod,

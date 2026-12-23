@@ -50,16 +50,18 @@ export async function GET() {
 
     const users = db.users.map((u) => {
       const role = db.user_roles.find((r) => r.user_id === u.id);
+      const resolvedRole = u.role ?? role?.role ?? "patient";
+      const resolvedClinicId = u.clinic_id ?? role?.clinic_id ?? null;
       return {
         id: u.id,
         full_name: u.full_name,
         email: u.email,
-        role: role?.role ?? "—",
-        clinic_name: role?.clinic_id
-          ? db.clinics.find((c) => c.id === role.clinic_id)?.name ?? "—"
+        role: resolvedRole,
+        clinic_name: resolvedClinicId
+          ? db.clinics.find((c) => c.id === resolvedClinicId)?.name ?? "—"
           : "Platform",
         is_active: u.is_active,
-        is_demo: u.is_demo,
+        is_demo: Boolean(u.is_demo),
         last_login_at: u.last_login_at,
       };
     });
