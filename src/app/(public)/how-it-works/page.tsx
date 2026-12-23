@@ -1,7 +1,14 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { APP_BRAND } from "@/lib/constants";
+
+export const metadata: Metadata = {
+  title: "How It Works",
+  description: `See how ${APP_BRAND.name} connects patients to your clinic via QR code and automates appointment confirmations and follow-up reminders on WhatsApp.`,
+  alternates: { canonical: "/how-it-works" },
+};
 
 const WORKFLOW = [
   {

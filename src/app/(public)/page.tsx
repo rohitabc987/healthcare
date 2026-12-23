@@ -148,8 +148,47 @@ const FAQS = [
 ];
 
 export default function HomePage() {
+  const siteUrl = APP_BRAND.url.replace(/\/$/, "");
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        name: APP_BRAND.legalEntityName,
+        alternateName: APP_BRAND.name,
+        url: siteUrl,
+        email: APP_BRAND.supportEmail,
+        telephone: APP_BRAND.supportPhone,
+        address: {
+          "@type": "PostalAddress",
+          addressLocality: "Azamgarh",
+          addressRegion: "Uttar Pradesh",
+          addressCountry: "IN",
+        },
+      },
+      {
+        "@type": "SoftwareApplication",
+        name: APP_BRAND.name,
+        applicationCategory: "HealthApplication",
+        operatingSystem: "Web, WhatsApp",
+        description: APP_BRAND.positioning,
+        url: siteUrl,
+        offers: {
+          "@type": "Offer",
+          price: "0",
+          priceCurrency: "INR",
+          description: "Guided clinic pilot onboarding",
+        },
+      },
+    ],
+  };
+
   return (
     <div>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
       {/* ─── HERO ──────────────────────────────────────────────────────────── */}
       <section className="hero-ambient overflow-hidden border-b border-slate-100 pb-16 pt-12 sm:pt-16 lg:pt-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">

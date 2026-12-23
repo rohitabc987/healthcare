@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   Bell,
@@ -9,6 +10,13 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { APP_BRAND } from "@/lib/constants";
+
+export const metadata: Metadata = {
+  title: "For Patients — No App Download Needed",
+  description: `Stay connected with your doctor directly on WhatsApp with ${APP_BRAND.name}. Receive appointment confirmations and timely follow-up reminders with easy opt-out.`,
+  alternates: { canonical: "/for-patients" },
+};
 
 const ITEMS = [
   {

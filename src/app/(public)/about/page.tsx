@@ -1,4 +1,11 @@
+import type { Metadata } from "next";
 import { APP_BRAND } from "@/lib/constants";
+
+export const metadata: Metadata = {
+  title: "About Us",
+  description: `Learn how ${APP_BRAND.name} helps independent clinics across India manage appointments, follow-ups, and patient communication on WhatsApp.`,
+  alternates: { canonical: "/about" },
+};
 
 export default function AboutPage() {
   return (

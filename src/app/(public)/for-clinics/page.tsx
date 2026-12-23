@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -11,6 +12,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { APP_BRAND } from "@/lib/constants";
+
+export const metadata: Metadata = {
+  title: "For Clinics — WhatsApp Follow-ups & Appointments",
+  description: `Reduce missed follow-ups with ${APP_BRAND.name}. Give your clinic a QR check-in, conflict-free appointment scheduling, and WhatsApp follow-up reminders.`,
+  alternates: { canonical: "/for-clinics" },
+};
 
 const CLINIC_MODULES = [
   {

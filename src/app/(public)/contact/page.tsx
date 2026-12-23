@@ -1,7 +1,14 @@
+import type { Metadata } from "next";
 import { Calendar, Mail, MapPin, MessageCircle } from "lucide-react";
 import { DemoBookingCard } from "@/components/public/demo-booking-card";
 import { Reveal } from "@/components/ui/reveal";
 import { APP_BRAND } from "@/lib/constants";
+
+export const metadata: Metadata = {
+  title: "Contact & Book a Demo",
+  description: `Book a guided demo of ${APP_BRAND.name} for your clinic or hospital. See WhatsApp follow-up reminders and appointment scheduling in action.`,
+  alternates: { canonical: "/contact" },
+};
 
 export default function ContactPage() {
   return (
