@@ -41,7 +41,10 @@ export function getFirebaseClientAuth(): Auth {
 }
 
 export function getFirebaseClientDb(): Firestore {
-  return getFirestore(getFirebaseClientApp());
+  const dbId = process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID?.trim() || "default";
+  return dbId !== "(default)"
+    ? getFirestore(getFirebaseClientApp(), dbId)
+    : getFirestore(getFirebaseClientApp());
 }
 
 export function getFirebaseClientStorage(): FirebaseStorage {

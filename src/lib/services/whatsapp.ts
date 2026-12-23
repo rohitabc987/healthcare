@@ -241,13 +241,17 @@ export async function processInboundWhatsAppMessage(
     );
   }
 
-  // Fallback to the most recent active conversation with this sender ONLY if already linked
+  // Fallback to pending confirmation conversation first (so a 1-tap "Confirm"
+  // button always links to the exact clinic whose QR the patient just scanned),
+  // otherwise fall back to the most recent active conversation for this phone.
   if (!clinic) {
-    const recentConv = [...db.conversations]
+    const senderConvs = db.conversations
       .filter((c) => normalizePhone(c.whatsapp_phone) === normalizedFrom)
-      .sort((a, b) => b.last_message_at.localeCompare(a.last_message_at))[0];
-    if (recentConv) {
-      clinic = db.clinics.find((c) => c.id === recentConv.clinic_id);
+      .sort((a, b) => b.last_message_at.localeCompare(a.last_message_at));
+    const pendingConv = senderConvs.find((c) => c.status === "pending_clinic_confirm");
+    const targetConv = pendingConv ?? senderConvs[0];
+    if (targetConv) {
+      clinic = db.clinics.find((c) => c.id === targetConv.clinic_id);
     }
   }
 
@@ -361,12 +365,12 @@ export async function processInboundWhatsAppMessage(
 
   // Send automatic confirmation prompt when a NEW patient scans a clinic QR code
   if (isNewToClinic && viaQrCode && !isConfirmReply) {
-    const confirmBody = `Welcome to ${APP_BRAND.name}! You selected ${clinic.name} (${clinic.city}). Reply YES ${clinic.clinic_code} to confirm connecting with this clinic for appointment and follow-up updates. Reply STOP anytime to opt out.`;
+    const confirmBody = `Please confirm connecting your WhatsApp number with ${clinic.name} (${clinic.city}). Tap Confirm below to receive appointment and follow-up updates.`;
     const sent = await sendWhatsAppMessageViaAdapter({
       toPhone: normalizedFrom,
       messageType: "template",
       templateName: "clinic_association_confirm",
-      templateParams: [clinic.name, clinic.city, clinic.clinic_code],
+      templateParams: [clinic.name, clinic.city],
       body: confirmBody,
       phoneNumberId: clinic.whatsapp_phone_number_id,
       forceDemo: msg.isDemo,

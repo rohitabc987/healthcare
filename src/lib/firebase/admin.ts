@@ -38,7 +38,10 @@ export function getFirebaseAdminAuth(): Auth {
 }
 
 export function getFirebaseAdminDb(): Firestore {
-  return getFirestore(ensureAdminApp());
+  const { firebaseDatabaseId } = getServerConfig();
+  return firebaseDatabaseId && firebaseDatabaseId !== "(default)"
+    ? getFirestore(ensureAdminApp(), firebaseDatabaseId)
+    : getFirestore(ensureAdminApp());
 }
 
 export function getFirebaseAdminStorage(): Storage {

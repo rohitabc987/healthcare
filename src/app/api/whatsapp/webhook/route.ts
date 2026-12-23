@@ -68,6 +68,8 @@ interface MetaWebhookPayload {
           timestamp?: string;
           type?: string;
           text?: { body?: string };
+          /** Quick Reply tap on an approved Meta WhatsApp template message */
+          button?: { text?: string; payload?: string };
           interactive?: {
             button_reply?: { title?: string };
             list_reply?: { title?: string };
@@ -135,6 +137,8 @@ export async function POST(request: Request) {
         const contact = val.contacts?.find((c) => c.wa_id === message.from);
         const bodyText =
           message.text?.body ??
+          message.button?.text ??
+          message.button?.payload ??
           message.interactive?.button_reply?.title ??
           message.interactive?.list_reply?.title ??
           `[${message.type ?? "message"} received]`;
@@ -147,7 +151,7 @@ export async function POST(request: Request) {
             recipientPhoneNumberId: phoneNumberId,
             text: bodyText,
             messageType:
-              message.type === "interactive"
+              message.type === "interactive" || message.type === "button"
                 ? "interactive"
                 : message.type === "image"
                 ? "image"

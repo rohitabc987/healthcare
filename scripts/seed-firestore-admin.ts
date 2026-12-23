@@ -49,7 +49,11 @@ if (!projectId || !clientEmail || !privateKey) {
 const app = initializeApp({
   credential: cert({ projectId, clientEmail, privateKey }),
 });
-const db = getFirestore(app);
+const databaseId = process.env.FIREBASE_DATABASE_ID?.trim() || "default";
+const db =
+  databaseId !== "(default)"
+    ? getFirestore(app, databaseId)
+    : getFirestore(app);
 
 async function run() {
   const existing = await db.collection("users").where("phone", "==", phone).limit(1).get();

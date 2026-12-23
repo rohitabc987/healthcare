@@ -18,6 +18,7 @@ export interface ServerConfig {
   hasFirebaseConfig: boolean;
   hasMetaConfig: boolean;
   firebaseProjectId: string;
+  firebaseDatabaseId: string;
   firebaseClientEmail: string;
   firebasePrivateKey: string;
   firebaseStorageBucket: string;
@@ -43,6 +44,10 @@ export function getServerConfig(): ServerConfig {
 
   const firebaseProjectId =
     process.env.FIREBASE_PROJECT_ID?.trim() || publicProjectId;
+  const firebaseDatabaseId =
+    process.env.FIREBASE_DATABASE_ID?.trim() ||
+    process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID?.trim() ||
+    "default";
   const firebaseClientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim() || "";
   const rawPrivateKey = process.env.FIREBASE_PRIVATE_KEY?.trim() || "";
   const firebasePrivateKey = rawPrivateKey.replace(/\\n/g, "\n");
@@ -120,6 +125,7 @@ export function getServerConfig(): ServerConfig {
     hasFirebaseConfig,
     hasMetaConfig,
     firebaseProjectId,
+    firebaseDatabaseId,
     firebaseClientEmail,
     firebasePrivateKey,
     firebaseStorageBucket,

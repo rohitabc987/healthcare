@@ -243,7 +243,7 @@ export async function POST(request: Request) {
           senderRole: session.role,
           messageType: "template",
           templateName: "clinic_association_confirm",
-          templateParams: [clinic.name, clinic.city, clinic.clinic_code],
+          templateParams: [clinic.name, clinic.city],
           body: welcomeBody,
           forceDemo: clinic.is_demo,
         });

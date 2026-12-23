@@ -24,19 +24,19 @@ export const APP_BRAND = {
   url: process.env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000",
   supportEmail:
     process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim() ||
-    `support@${BRAND_SLUG}health.example`,
+    "support@nivrog.com",
   grievanceEmail:
     process.env.NEXT_PUBLIC_GRIEVANCE_EMAIL?.trim() ||
-    `grievance@${BRAND_SLUG}health.example`,
-  supportPhone: "+91 512-400-0100",
+    "support@nivrog.com",
+  supportPhone: "+91 94557 68694",
   whatsappBusinessNumber: (
-    process.env.NEXT_PUBLIC_WHATSAPP_BUSINESS_NUMBER?.trim() || "919999900000"
+    process.env.NEXT_PUBLIC_WHATSAPP_BUSINESS_NUMBER?.trim() || "919455768694"
   ).replace(/\D/g, ""),
   primaryCities: ["Kanpur", "Varanasi"] as const,
   country: "India",
-  legalEntityName: `${BRAND_NAME} Health Technologies Pvt. Ltd. (Draft Placeholder)`,
+  legalEntityName: "Nivrog Healthcare Technology",
   grievanceOfficerName: "Data Protection & Grievance Officer",
-  officeAddress: "Civil Lines, Kanpur, Uttar Pradesh 208001, India",
+  officeAddress: "Azamgarh, Uttar Pradesh, India",
   consentVersion: "1.0-draft",
 } as const;
 
@@ -196,13 +196,13 @@ export const WHATSAPP_TEMPLATES: WhatsAppTemplateDef[] = [
     requiredParams: ["patient_name", "clinic_name", "doctor_name", "date", "time"],
   },
   {
-    name: "followup_reminder",
-    label: "Generic Follow-up Reminder",
+    name: "followup_reminder_v2",
+    label: "Follow-up Appointment Reminder",
     category: "UTILITY",
     language: "en",
-    description: "Administrative reminder for a clinic follow-up visit.",
+    description: "Transactional reminder for a scheduled clinic follow-up visit.",
     bodyPreview:
-      `Hello {{1}}, this is a friendly reminder from {{2}} regarding your upcoming follow-up visit scheduled for {{3}}. Reply YES to request an appointment or STOP to opt out.`,
+      `Hello *{{1}}*,\n\nThis is a reminder for your scheduled follow-up appointment.\n\n*Clinic:* {{2}}\n*Date:* {{3}}\n\nPlease use the options below to manage your visit.`,
     requiredParams: ["patient_name", "clinic_name", "followup_date"],
   },
   {
@@ -220,10 +220,10 @@ export const WHATSAPP_TEMPLATES: WhatsAppTemplateDef[] = [
     label: "Clinic Association Confirmation",
     category: "UTILITY",
     language: "en",
-    description: "Asks patient to confirm clinic connection after QR scan.",
+    description: "Asks patient to confirm clinic connection after QR scan with a 1-tap Confirm button.",
     bodyPreview:
-      `Welcome to ${APP_BRAND.name}! You selected {{1}} ({{2}}). Reply YES {{3}} to confirm connecting with this clinic for appointment and follow-up updates.`,
-    requiredParams: ["clinic_name", "city", "clinic_code"],
+      `Please confirm connecting your WhatsApp number with:\n\n*Clinic:* {{1}}\n*City:* {{2}}\n\nTap *Confirm* below to receive appointment and follow-up updates.`,
+    requiredParams: ["clinic_name", "city"],
   },
   {
     name: "teleconsultation_link",

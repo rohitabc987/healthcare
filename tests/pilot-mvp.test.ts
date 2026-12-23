@@ -199,7 +199,7 @@ describe("Phase 8 — WhatsApp-First Clinic Pilot MVP Tests (7 Scenarios)", () =
           senderUserId: OWNER_A,
           senderRole: "clinic_owner",
           messageType: "template",
-          templateName: "followup_reminder",
+          templateName: "followup_reminder_v2",
           body: "Should block",
           forceDemo: true,
         }),

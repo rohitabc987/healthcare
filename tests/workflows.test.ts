@@ -232,7 +232,7 @@ describe("Healthcare Platform Critical Workflows (17 checks)", () => {
           senderUserId: "00000000-0000-0000-0000-000000000004",
           senderRole: "receptionist",
           messageType: "template",
-          templateName: "followup_reminder",
+          templateName: "followup_reminder_v2",
           body: "Test",
           forceDemo: true,
         }),
