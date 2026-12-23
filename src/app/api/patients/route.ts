@@ -8,7 +8,7 @@ import {
   requireSession,
 } from "@/lib/auth/guards";
 import { APP_BRAND } from "@/lib/constants";
-import { commitStore, getStore } from "@/lib/repositories";
+import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
 import { scheduleFollowupWithReminder } from "@/lib/services/operations";
 import { sendClinicWhatsAppMessage } from "@/lib/services/whatsapp";
@@ -37,6 +37,18 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const q = (url.searchParams.get("q") || "").trim().toLowerCase();
 
+    await hydratePilotDb([
+      "clinics",
+      "doctors",
+      "patients",
+      "clinic_patients",
+      "patient_consents",
+      "appointments",
+      "followups",
+      "followup_reminders",
+      "conversations",
+      "messages",
+    ]);
     const db = getStore();
     const patients = db.clinic_patients
       .filter((cp) => cp.clinic_id === clinicId && cp.is_active)
@@ -101,6 +113,18 @@ export async function POST(request: Request) {
       );
     }
 
+    await hydratePilotDb([
+      "clinics",
+      "doctors",
+      "patients",
+      "clinic_patients",
+      "patient_consents",
+      "appointments",
+      "followups",
+      "followup_reminders",
+      "conversations",
+      "messages",
+    ]);
     const db = getStore();
     const clinic = db.clinics.find((c) => c.id === clinicId);
     if (!clinic) {
@@ -233,6 +257,16 @@ export async function POST(request: Request) {
     }
 
     commitStore();
+    await flushPilotDb([
+      "patients",
+      "clinic_patients",
+      "patient_consents",
+      "followups",
+      "followup_reminders",
+      "conversations",
+      "messages",
+      "audit_logs",
+    ]);
     return NextResponse.json(
       {
         patient,

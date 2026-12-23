@@ -7,13 +7,14 @@ import {
   requireClinicContext,
   requireSession,
 } from "@/lib/auth/guards";
-import { commitStore, getStore } from "@/lib/repositories";
+import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 
 export async function GET() {
   try {
     const session = await requireSession();
     assertRole(session, ["clinic_owner", "doctor", "receptionist", "super_admin"]);
     const clinicId = requireClinicContext(session);
+    await hydratePilotDb(["callback_requests", "patients"]);
     const db = getStore();
     const callbacks = (db.callback_requests || [])
       .filter((cb) => cb.clinic_id === clinicId)
@@ -42,6 +43,7 @@ export async function PATCH(request: Request) {
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid request." }, { status: 400 });
     }
+    await hydratePilotDb(["callback_requests", "patients"]);
     const db = getStore();
     const cb = (db.callback_requests || []).find((r) => r.id === parsed.data.id);
     if (!cb) {
@@ -51,6 +53,7 @@ export async function PATCH(request: Request) {
     cb.status = parsed.data.status;
     cb.updated_at = new Date().toISOString();
     commitStore();
+    await flushPilotDb(["callback_requests"]);
     return NextResponse.json({ callback: cb });
   } catch (err) {
     return handleApiError(err);

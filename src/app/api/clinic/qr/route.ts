@@ -10,7 +10,7 @@ import {
   buildClinicPrefillText,
   buildWhatsAppQrUrl,
 } from "@/lib/constants";
-import { getStore } from "@/lib/repositories";
+import { getStore, hydratePilotDb } from "@/lib/repositories";
 
 export async function GET() {
   try {
@@ -18,6 +18,7 @@ export async function GET() {
     assertRole(session, ["clinic_owner", "doctor", "receptionist", "super_admin"]);
     const clinicId = requireClinicContext(session);
 
+    await hydratePilotDb(["clinics"]);
     const db = getStore();
     const clinic = db.clinics.find((c) => c.id === clinicId);
     if (!clinic) {

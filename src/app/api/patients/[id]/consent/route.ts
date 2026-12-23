@@ -8,7 +8,7 @@ import {
   requireSession,
 } from "@/lib/auth/guards";
 import { APP_BRAND } from "@/lib/constants";
-import { commitStore, getStore } from "@/lib/repositories";
+import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
 
 const schema = z.object({
@@ -27,6 +27,7 @@ export async function PATCH(
     const clinicId = requireClinicContext(session);
     const { id } = await params;
 
+    await hydratePilotDb(["clinic_patients", "patient_consents"]);
     const db = getStore();
     const link = db.clinic_patients.find(
       (cp) => cp.clinic_id === clinicId && cp.patient_id === id
@@ -91,6 +92,7 @@ export async function PATCH(
     });
 
     commitStore();
+    await flushPilotDb(["patient_consents", "audit_logs"]);
     return NextResponse.json({ consent });
   } catch (err) {
     return handleApiError(err);

@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { generateId } from "@/lib/auth/crypto";
 import { assertRole, handleApiError, requireSession } from "@/lib/auth/guards";
-import { getServerConfig, isDemoMode } from "@/lib/env";
-import { commitStore, firestoreSetDoc, getStore } from "@/lib/repositories";
+import { isDemoMode } from "@/lib/env";
+import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
 import { normalizePhone } from "@/lib/utils";
 
@@ -29,6 +29,7 @@ export async function POST(
     assertRole(session, ["super_admin"]);
     const { id: clinicId } = await params;
 
+    await hydratePilotDb(["clinics", "users", "user_roles", "clinic_staff", "doctors", "audit_logs"]);
     const db = getStore();
     const clinic = db.clinics.find((c) => c.id === clinicId);
     if (!clinic) {
@@ -66,24 +67,6 @@ export async function POST(
       created_at: nowIso,
       updated_at: nowIso,
     };
-
-    if (getServerConfig().appMode === "production") {
-      await firestoreSetDoc("users", userId, {
-        id: userId,
-        phone: normalizedPhone,
-        email: `${normalizedPhone}@phone.local`,
-        full_name: parsed.data.fullName.trim(),
-        role: "doctor",
-        clinic_id: clinicId,
-        clinic_name: clinic.name,
-        clinic_code: clinic.clinic_code,
-        is_active: true,
-        is_demo: false,
-        created_at: nowIso,
-        updated_at: nowIso,
-      });
-      await firestoreSetDoc("doctors", doctorId, doctor);
-    }
 
     db.users.push({
       id: userId,
@@ -127,6 +110,7 @@ export async function POST(
     });
 
     commitStore();
+    await flushPilotDb(["users", "user_roles", "clinic_staff", "doctors", "audit_logs"]);
     return NextResponse.json({ doctor, userPhone: normalizedPhone }, { status: 201 });
   } catch (err) {
     return handleApiError(err);

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { hydratePilotDb } from "@/lib/repositories";
 import { verifyPatientPortalToken } from "@/lib/services/portal-token";
 
 /**
@@ -7,6 +8,7 @@ import { verifyPatientPortalToken } from "@/lib/services/portal-token";
  * Never returns personal or medical records without authenticated login.
  */
 export async function GET(request: Request) {
+  await hydratePilotDb(["patient_portal_tokens"]);
   const url = new URL(request.url);
   const token = url.searchParams.get("token");
   const res = verifyPatientPortalToken(token);

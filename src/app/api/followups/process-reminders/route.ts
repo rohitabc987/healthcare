@@ -7,7 +7,20 @@ import {
 } from "@/lib/auth/guards";
 import { safeEqualString } from "@/lib/auth/crypto";
 import { getServerConfig } from "@/lib/env";
+import { flushPilotDb, hydratePilotDb } from "@/lib/repositories";
 import { processDueFollowupReminders } from "@/lib/services/operations";
+
+const REMINDER_COLLECTIONS = [
+  "clinics",
+  "patients",
+  "patient_consents",
+  "followups",
+  "followup_reminders",
+  "appointments",
+  "conversations",
+  "messages",
+  "audit_logs",
+] as const;
 
 export async function POST(request: Request) {
   try {
@@ -19,10 +32,12 @@ export async function POST(request: Request) {
       safeEqualString(authHeader.slice(7).trim(), cronSecret);
 
     if (isCronAuthorized) {
+      await hydratePilotDb([...REMINDER_COLLECTIONS]);
       const result = await processDueFollowupReminders({
         actorUserId: null,
         actorRole: "cron_scheduler",
       });
+      await flushPilotDb([...REMINDER_COLLECTIONS]);
       return NextResponse.json(result);
     }
 
@@ -30,11 +45,13 @@ export async function POST(request: Request) {
     assertRole(session, ["clinic_owner", "doctor", "receptionist", "super_admin"]);
     const clinicId = session.role === "super_admin" ? undefined : requireClinicContext(session);
 
+    await hydratePilotDb([...REMINDER_COLLECTIONS]);
     const result = await processDueFollowupReminders({
       clinicId,
       actorUserId: session.userId,
       actorRole: session.role,
     });
+    await flushPilotDb([...REMINDER_COLLECTIONS]);
 
     return NextResponse.json(result);
   } catch (err) {

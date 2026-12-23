@@ -42,9 +42,11 @@ function toE164Indian(raw: string): string {
 
 export function LoginForm({
   demoMode,
+  otpProvider = "whatsapp",
   demoAccounts,
 }: {
   demoMode: boolean;
+  otpProvider?: "whatsapp" | "firebase" | "mock";
   demoAccounts: DemoAccountHint[];
 }) {
   const router = useRouter();
@@ -56,7 +58,8 @@ export function LoginForm({
   const [confirmation, setConfirmation] = React.useState<ConfirmationResult | null>(null);
   const [loading, setLoading] = React.useState(false);
 
-  const useFirebasePhoneAuth = !demoMode && isFirebaseClientConfigured();
+  const useFirebasePhoneAuth =
+    otpProvider === "firebase" && !demoMode && isFirebaseClientConfigured();
 
   async function handleRequestOtp(e: React.FormEvent) {
     e.preventDefault();
@@ -166,7 +169,11 @@ export function LoginForm({
             </h1>
             <p className="mt-1.5 text-sm text-slate-600">
               No passwords to remember. We&apos;ll send a quick 6-digit OTP
-              {useFirebasePhoneAuth ? " via SMS." : " (Demo Mode active)."}
+              {useFirebasePhoneAuth
+                ? " via SMS."
+                : otpProvider === "whatsapp"
+                ? " on WhatsApp."
+                : " (Demo Mode active)."}
             </p>
 
             {step === "phone" ? (
@@ -295,10 +302,14 @@ export function LoginForm({
             <CardContent className="flex h-full flex-col justify-center p-7">
               <ShieldCheck className="h-8 w-8 text-sky-700" />
               <h2 className="mt-4 text-lg font-semibold text-slate-900">
-                Firebase Phone Auth Security
+                {useFirebasePhoneAuth
+                  ? "Firebase Phone Auth Security"
+                  : "WhatsApp OTP Security"}
               </h2>
               <p className="mt-2 text-sm text-slate-600">
-                Sign-in uses SMS OTP verification backed by Firebase Authentication and clinic-scoped custom claims in Cloud Firestore Security Rules.
+                {useFirebasePhoneAuth
+                  ? "Sign-in uses SMS OTP verification backed by Firebase Authentication and clinic-scoped custom claims in Cloud Firestore Security Rules."
+                  : "Sign-in sends a single-use, 5-minute verification code directly through the official Meta WhatsApp Business Cloud API with clinic-scoped access control."}
               </p>
             </CardContent>
           </Card>

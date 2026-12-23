@@ -6,7 +6,7 @@ import {
   requireClinicContext,
   requireSession,
 } from "@/lib/auth/guards";
-import { commitStore, getStore } from "@/lib/repositories";
+import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
 
 const patchSchema = z.object({
@@ -27,6 +27,7 @@ export async function GET() {
     const session = await requireSession();
     assertRole(session, ["clinic_owner", "doctor", "receptionist", "super_admin"]);
     const clinicId = requireClinicContext(session);
+    await hydratePilotDb(["clinics", "clinic_subscriptions", "subscription_plans"]);
     const db = getStore();
     const clinic = db.clinics.find((c) => c.id === clinicId);
     if (!clinic) {
@@ -56,6 +57,7 @@ export async function PATCH(request: Request) {
       );
     }
 
+    await hydratePilotDb(["clinics", "clinic_subscriptions", "subscription_plans"]);
     const db = getStore();
     const clinic = db.clinics.find((c) => c.id === clinicId);
     if (!clinic) {
@@ -64,6 +66,7 @@ export async function PATCH(request: Request) {
 
     Object.assign(clinic, parsed.data, { updated_at: new Date().toISOString() });
     commitStore();
+    await flushPilotDb(["clinics"]);
 
     recordAuditLog({
       actorUserId: session.userId,

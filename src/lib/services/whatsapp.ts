@@ -23,7 +23,7 @@ const STATUS_RANK: Record<MessageDeliveryStatus, number> = {
 
 /**
  * Extracts a clinic code from a QR-prefilled WhatsApp message.
- * Example: "Hello Caresolt KNP_AASTHA_101" -> "KNP_AASTHA_101"
+ * Example: "Hello Nivrog KNP_AASTHA_101" -> "KNP_AASTHA_101"
  */
 export function extractClinicCodeFromText(text: string): string | null {
   const trimmed = text.trim().toUpperCase();

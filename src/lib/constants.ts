@@ -9,18 +9,18 @@
  */
 
 const rawName = process.env.NEXT_PUBLIC_APP_NAME?.trim();
-const BRAND_NAME = rawName && rawName.length > 0 ? rawName : "Caresolt";
+const BRAND_NAME = rawName && rawName.length > 0 ? rawName : "Nivrog";
 const BRAND_SLUG = BRAND_NAME.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "health-platform";
 
 export const APP_BRAND = {
   name: BRAND_NAME,
   slug: BRAND_SLUG,
   upperName: BRAND_NAME.toUpperCase(),
-  tagline: "Better Patient Relationships. Better Healthcare.",
+  tagline: "Clinic Follow-ups & Appointments on WhatsApp.",
   subheadline:
-    "Manage appointments, follow-ups and patient communication through one simple platform.",
+    "Manage appointments, follow-ups and patient communication through one simple WhatsApp-first platform.",
   positioning:
-    "We help clinics retain patients, manage follow-ups and connect patients with healthcare services through a simple WhatsApp-first platform.",
+    `${BRAND_NAME} helps independent clinics manage appointments, send timely follow-up reminders, and stay connected with patients through a simple WhatsApp-first platform.`,
   url: process.env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000",
   supportEmail:
     process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim() ||

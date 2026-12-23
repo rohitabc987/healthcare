@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { generateId } from "@/lib/auth/crypto";
-import { commitStore, getStore } from "@/lib/repositories";
+import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 
 const schema = z.object({
@@ -38,6 +38,7 @@ export async function POST(request: Request) {
     );
   }
 
+  await hydratePilotDb(["contact_inquiries"]);
   const db = getStore();
   const inquiry = {
     id: generateId(),
@@ -52,6 +53,7 @@ export async function POST(request: Request) {
   };
   db.contact_inquiries.unshift(inquiry);
   commitStore();
+  await flushPilotDb(["contact_inquiries"]);
 
   return NextResponse.json(
     { ok: true, id: inquiry.id, message: "Inquiry received. Our team will reach out shortly." },

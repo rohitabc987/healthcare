@@ -7,7 +7,7 @@ import {
   requireClinicContext,
   requireSession,
 } from "@/lib/auth/guards";
-import { getStore } from "@/lib/repositories";
+import { flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
 import { scheduleFollowupWithReminder } from "@/lib/services/operations";
 
@@ -28,6 +28,14 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const statusFilter = url.searchParams.get("status") || "";
 
+    await hydratePilotDb([
+      "clinics",
+      "doctors",
+      "patients",
+      "clinic_patients",
+      "followups",
+      "followup_reminders",
+    ]);
     const db = getStore();
     const includeClinical = canViewClinicalRecords(session.role);
 
@@ -71,6 +79,14 @@ export async function POST(request: Request) {
       );
     }
 
+    await hydratePilotDb([
+      "clinics",
+      "doctors",
+      "patients",
+      "clinic_patients",
+      "followups",
+      "followup_reminders",
+    ]);
     const db = getStore();
     const link = db.clinic_patients.find(
       (cp) => cp.clinic_id === clinicId && cp.patient_id === parsed.data.patientId
@@ -98,6 +114,7 @@ export async function POST(request: Request) {
       entityType: "followup",
       entityId: followup.id,
     });
+    await flushPilotDb(["followups", "followup_reminders", "audit_logs"]);
 
     return NextResponse.json({ followup }, { status: 201 });
   } catch (err) {

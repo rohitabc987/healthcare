@@ -8,8 +8,53 @@ export interface OutboundSendRequest {
   templateName?: string;
   templateLanguage?: string;
   templateParams?: string[];
+  /** Set true for Meta AUTHENTICATION OTP templates (adds required Copy Code button component). */
+  isAuthenticationTemplate?: boolean;
   phoneNumberId?: string | null;
   forceDemo?: boolean;
+}
+
+/**
+ * Pure helper to construct the official Meta WhatsApp Cloud API message payload.
+ * For AUTHENTICATION templates, Meta requires both the body param and the URL/copy-code button param.
+ */
+export function buildWhatsAppMessagePayload(req: OutboundSendRequest): Record<string, unknown> {
+  const to = req.toPhone.replace(/\D/g, "");
+  if (req.messageType === "template" && req.templateName) {
+    const components: Array<Record<string, unknown>> = [];
+    if (req.templateParams?.length) {
+      components.push({
+        type: "body",
+        parameters: req.templateParams.map((text) => ({ type: "text", text })),
+      });
+      if (req.isAuthenticationTemplate) {
+        components.push({
+          type: "button",
+          sub_type: "url",
+          index: "0",
+          parameters: [{ type: "text", text: req.templateParams[0] }],
+        });
+      }
+    }
+    return {
+      messaging_product: "whatsapp",
+      to,
+      type: "template",
+      template: {
+        name: req.templateName,
+        language: { code: req.templateLanguage || "en" },
+        components,
+      },
+    };
+  }
+
+  return {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to,
+    type: "text",
+    text: { preview_url: false, body: req.body },
+  };
 }
 
 export interface OutboundSendResult {
@@ -55,35 +100,7 @@ export async function sendWhatsAppMessageViaAdapter(
 
   const endpoint = `https://graph.facebook.com/${cfg.whatsappGraphApiVersion}/${phoneNumberId}/messages`;
 
-  const payload =
-    req.messageType === "template" && req.templateName
-      ? {
-          messaging_product: "whatsapp",
-          to: req.toPhone.replace(/\D/g, ""),
-          type: "template",
-          template: {
-            name: req.templateName,
-            language: { code: req.templateLanguage || "en" },
-            components: req.templateParams?.length
-              ? [
-                  {
-                    type: "body",
-                    parameters: req.templateParams.map((text) => ({
-                      type: "text",
-                      text,
-                    })),
-                  },
-                ]
-              : [],
-          },
-        }
-      : {
-          messaging_product: "whatsapp",
-          recipient_type: "individual",
-          to: req.toPhone.replace(/\D/g, ""),
-          type: "text",
-          text: { preview_url: false, body: req.body },
-        };
+  const payload = buildWhatsAppMessagePayload(req);
 
   try {
     const res = await fetch(endpoint, {

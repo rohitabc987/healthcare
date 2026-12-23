@@ -10,7 +10,12 @@ import { APP_BRAND } from "../src/lib/constants";
 import { getServerConfig } from "../src/lib/env";
 import { assertClinicOwnership } from "../src/lib/auth/guards";
 import { verifyMetaWebhookSignature } from "../src/lib/auth/crypto";
+import {
+  issueWhatsAppOtp,
+  verifyWhatsAppOtp,
+} from "../src/lib/auth/whatsapp-otp";
 import { getStore, resetDemoStore } from "../src/lib/repositories";
+import { buildWhatsAppMessagePayload } from "../src/lib/whatsapp/adapter";
 import {
   scheduleFollowupWithReminder,
   processDueFollowupReminders,
@@ -262,5 +267,92 @@ describe("Phase 8 — WhatsApp-First Clinic Pilot MVP Tests (7 Scenarios)", () =
     );
 
     assert.ok(db.callback_requests.some((cb) => cb.preferred_time === "Today evening 6 PM"));
+  });
+
+  it("Test 8: WhatsApp OTP auth — mock hint, hash-only storage, lockout, single-use & Meta payload", async () => {
+    const prevProvider = process.env.AUTH_OTP_PROVIDER;
+    const prevLang = process.env.WHATSAPP_OTP_TEMPLATE_LANGUAGE;
+    delete process.env.AUTH_OTP_PROVIDER;
+    delete process.env.WHATSAPP_OTP_TEMPLATE_LANGUAGE;
+
+    try {
+      // Defaults to whatsapp + login_otp + en
+      const defaultCfg = getServerConfig();
+      assert.equal(defaultCfg.otpProvider, "whatsapp");
+      assert.equal(defaultCfg.whatsappOtpTemplateName, "login_otp");
+      assert.equal(defaultCfg.whatsappOtpTemplateLanguage, "en");
+
+      // Respects explicit firebase override
+      process.env.AUTH_OTP_PROVIDER = "firebase";
+      assert.equal(getServerConfig().otpProvider, "firebase");
+      delete process.env.AUTH_OTP_PROVIDER;
+
+      // Issue OTP in mock mode
+      const issued = await issueWhatsAppOtp("+91 98390 01101");
+      assert.equal(issued.sent, true);
+      assert.equal(issued.mode, "mock");
+      assert.equal(issued.demoOtpHint, "123456");
+
+      // Verify stored challenge does NOT contain plaintext OTP
+      const map = (
+        globalThis as unknown as {
+          __waOtpChallenges?: Map<string, { codeHash: string; attempts: number }>;
+        }
+      ).__waOtpChallenges;
+      const stored = map?.get(issued.phone);
+      assert.ok(stored);
+      assert.equal(stored.codeHash.length, 64);
+      assert.notEqual(stored.codeHash, "123456");
+
+      // Rejects wrong OTP & valid OTP passes once, then cannot be reused
+      const bad = await verifyWhatsAppOtp(issued.phone, "000000");
+      assert.equal(bad.valid, false);
+      const ok = await verifyWhatsAppOtp(issued.phone, "123456");
+      assert.equal(ok.valid, true);
+      const reuse = await verifyWhatsAppOtp(issued.phone, "123456");
+      assert.equal(reuse.valid, false);
+
+      // Enforces 5-attempt lockout
+      const lockoutIssued = await issueWhatsAppOtp("+91 98390 01102");
+      assert.equal(lockoutIssued.sent, true);
+      for (let i = 0; i < 5; i++) {
+        const res = await verifyWhatsAppOtp(lockoutIssued.phone, "999999");
+        assert.equal(res.valid, false);
+      }
+      const afterLockout = await verifyWhatsAppOtp(lockoutIssued.phone, "123456");
+      assert.equal(afterLockout.valid, false);
+      assert.match(afterLockout.reason || "", /too many failed attempts/i);
+
+      // Official Meta AUTHENTICATION template payload includes body + url button params
+      const payload = buildWhatsAppMessagePayload({
+        toPhone: "+91 98390 01101",
+        messageType: "template",
+        templateName: "login_otp",
+        templateLanguage: "en",
+        templateParams: ["482913"],
+        isAuthenticationTemplate: true,
+        body: "Code 482913",
+      }) as {
+        template: {
+          name: string;
+          language: { code: string };
+          components: Array<{ type: string; sub_type?: string; index?: string; parameters: Array<{ text: string }> }>;
+        };
+      };
+      assert.equal(payload.template.name, "login_otp");
+      assert.equal(payload.template.language.code, "en");
+      assert.equal(payload.template.components.length, 2);
+      assert.equal(payload.template.components[0].type, "body");
+      assert.equal(payload.template.components[0].parameters[0].text, "482913");
+      assert.equal(payload.template.components[1].type, "button");
+      assert.equal(payload.template.components[1].sub_type, "url");
+      assert.equal(payload.template.components[1].index, "0");
+      assert.equal(payload.template.components[1].parameters[0].text, "482913");
+    } finally {
+      if (prevProvider !== undefined) process.env.AUTH_OTP_PROVIDER = prevProvider;
+      else delete process.env.AUTH_OTP_PROVIDER;
+      if (prevLang !== undefined) process.env.WHATSAPP_OTP_TEMPLATE_LANGUAGE = prevLang;
+      else delete process.env.WHATSAPP_OTP_TEMPLATE_LANGUAGE;
+    }
   });
 });

@@ -7,6 +7,7 @@ import {
   requireSession,
 } from "@/lib/auth/guards";
 import { WHATSAPP_TEMPLATES } from "@/lib/constants";
+import { flushPilotDb, hydratePilotDb } from "@/lib/repositories";
 import { sendClinicWhatsAppMessage } from "@/lib/services/whatsapp";
 
 const sendSchema = z.object({
@@ -43,6 +44,15 @@ export async function POST(request: Request) {
       );
     }
 
+    await hydratePilotDb([
+      "clinics",
+      "patients",
+      "clinic_patients",
+      "patient_consents",
+      "conversations",
+      "messages",
+      "audit_logs",
+    ]);
     const result = await sendClinicWhatsAppMessage({
       clinicId,
       conversationId: parsed.data.conversationId,
@@ -55,6 +65,7 @@ export async function POST(request: Request) {
       templateParams: parsed.data.templateParams,
     });
 
+    await flushPilotDb(["conversations", "messages", "audit_logs"]);
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     return handleApiError(err);

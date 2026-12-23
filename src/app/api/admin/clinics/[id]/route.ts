@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { assertRole, handleApiError, requireSession } from "@/lib/auth/guards";
-import { commitStore, getStore } from "@/lib/repositories";
+import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
 
 const patchSchema = z.object({
@@ -22,6 +22,7 @@ export async function PATCH(
       return NextResponse.json({ error: "Invalid clinic status." }, { status: 400 });
     }
 
+    await hydratePilotDb(["clinics", "audit_logs"]);
     const db = getStore();
     const clinic = db.clinics.find((c) => c.id === id);
     if (!clinic) {
@@ -43,6 +44,7 @@ export async function PATCH(
     });
 
     commitStore();
+    await flushPilotDb(["clinics", "audit_logs"]);
     return NextResponse.json({ clinic });
   } catch (err) {
     return handleApiError(err);

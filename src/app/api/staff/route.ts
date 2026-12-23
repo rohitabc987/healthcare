@@ -8,7 +8,7 @@ import {
   requireSession,
 } from "@/lib/auth/guards";
 import { isDemoMode } from "@/lib/env";
-import { commitStore, getStore } from "@/lib/repositories";
+import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
 import { normalizePhone } from "@/lib/utils";
 
@@ -30,6 +30,7 @@ export async function GET() {
     const session = await requireSession();
     assertRole(session, ["clinic_owner", "super_admin"]);
     const clinicId = requireClinicContext(session);
+    await hydratePilotDb(["clinic_staff", "users", "user_roles"]);
     const db = getStore();
 
     const staff = db.clinic_staff
@@ -65,6 +66,7 @@ export async function POST(request: Request) {
       );
     }
 
+    await hydratePilotDb(["clinic_staff", "users", "user_roles"]);
     const db = getStore();
     const phone = normalizePhone(parsed.data.phone);
     if (db.users.some((u) => u.phone && normalizePhone(u.phone) === phone)) {
@@ -121,6 +123,7 @@ export async function POST(request: Request) {
     });
 
     commitStore();
+    await flushPilotDb(["users", "user_roles", "clinic_staff", "audit_logs"]);
     return NextResponse.json({ staff: staffRecord }, { status: 201 });
   } catch (err) {
     return handleApiError(err);
@@ -138,6 +141,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Invalid request." }, { status: 400 });
     }
 
+    await hydratePilotDb(["clinic_staff", "users", "user_roles"]);
     const db = getStore();
     const record = db.clinic_staff.find(
       (s) => s.id === parsed.data.staffId && s.clinic_id === clinicId
@@ -163,6 +167,7 @@ export async function PATCH(request: Request) {
       entityId: record.id,
     });
     commitStore();
+    await flushPilotDb(["users", "clinic_staff", "audit_logs"]);
     return NextResponse.json({ staff: record });
   } catch (err) {
     return handleApiError(err);

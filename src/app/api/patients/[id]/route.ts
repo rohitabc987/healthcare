@@ -7,7 +7,7 @@ import {
   requireClinicContext,
   requireSession,
 } from "@/lib/auth/guards";
-import { commitStore, getStore } from "@/lib/repositories";
+import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
 import { normalizePhone } from "@/lib/utils";
 
@@ -31,6 +31,16 @@ export async function GET(
     const clinicId = requireClinicContext(session);
     const { id } = await params;
 
+    await hydratePilotDb([
+      "patients",
+      "clinic_patients",
+      "patient_consents",
+      "appointments",
+      "followups",
+      "doctors",
+      "prescriptions",
+      "messages",
+    ]);
     const db = getStore();
     const link = db.clinic_patients.find(
       (cp) => cp.clinic_id === clinicId && cp.patient_id === id
@@ -99,6 +109,16 @@ export async function PATCH(
     const clinicId = requireClinicContext(session);
     const { id } = await params;
 
+    await hydratePilotDb([
+      "patients",
+      "clinic_patients",
+      "patient_consents",
+      "appointments",
+      "followups",
+      "doctors",
+      "prescriptions",
+      "messages",
+    ]);
     const db = getStore();
     const link = db.clinic_patients.find(
       (cp) => cp.clinic_id === clinicId && cp.patient_id === id
@@ -142,6 +162,7 @@ export async function PATCH(
       entityType: "patient",
       entityId: id,
     });
+    await flushPilotDb(["patients", "clinic_patients", "audit_logs"]);
 
     return NextResponse.json({ patient, clinicPatient: link });
   } catch (err) {

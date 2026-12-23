@@ -1,5 +1,10 @@
 import { getDemoStore, saveDemoStore, resetDemoStore } from "./demo-store";
 import {
+  flushPilotDb,
+  hydratePilotDb,
+  withFirestoreSync,
+} from "./firestore-sync";
+import {
   firestoreFindUserByPhone,
   firestoreGetDoc,
   firestoreListByClinic,
@@ -13,8 +18,9 @@ import {
 /**
  * Single repository entrypoint.
  * - Production backend: Firebase (Cloud Firestore + Phone Auth + Storage).
+ *   Call `hydratePilotDb([...])` / `flushPilotDb([...])` in route handlers.
  * - Local Demo fallback: persistent JSON store (`.data/demo-store.json`) when
- *   Firebase environment variables are not yet configured.
+ *   APP_MODE=demo.
  */
 export function getStore() {
   return getDemoStore();
@@ -26,6 +32,9 @@ export function commitStore(): void {
 
 export {
   resetDemoStore,
+  hydratePilotDb,
+  flushPilotDb,
+  withFirestoreSync,
   firestoreFindUserByPhone,
   firestoreGetDoc,
   firestoreListByClinic,

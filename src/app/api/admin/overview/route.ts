@@ -1,12 +1,31 @@
 import { NextResponse } from "next/server";
 import { assertRole, handleApiError, requireSession } from "@/lib/auth/guards";
 import { getEnvReadinessChecklist, getServerConfig } from "@/lib/env";
-import { getStore } from "@/lib/repositories";
+import { getStore, hydratePilotDb } from "@/lib/repositories";
 
 export async function GET() {
   try {
     const session = await requireSession();
     assertRole(session, ["super_admin"]);
+    await hydratePilotDb([
+      "clinics",
+      "users",
+      "user_roles",
+      "clinic_patients",
+      "patients",
+      "appointments",
+      "messages",
+      "webhook_events",
+      "laboratories",
+      "pharmacies",
+      "lab_orders",
+      "medicine_orders",
+      "subscription_plans",
+      "clinic_subscriptions",
+      "support_tickets",
+      "contact_inquiries",
+      "audit_logs",
+    ]);
     const db = getStore();
     const cfg = getServerConfig();
 

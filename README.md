@@ -1,4 +1,4 @@
-# Healthcare Platform (Default Brand: Caresolt)
+# Healthcare Platform (Default Brand: Nivrog)
 
 > **Brand Parameterization:** The platform name is intentionally **not hardcoded**. Change `NEXT_PUBLIC_APP_NAME` in `.env.local` (or edit `src/lib/constants.ts`) to rename the entire application — navigation, metadata, legal pages, WhatsApp QR links, templates, and dashboards.
 

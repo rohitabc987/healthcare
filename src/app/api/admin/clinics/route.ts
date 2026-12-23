@@ -5,8 +5,9 @@ import { assertRole, handleApiError, requireSession } from "@/lib/auth/guards";
 import { getServerConfig, isDemoMode } from "@/lib/env";
 import {
   commitStore,
-  firestoreSetDoc,
+  flushPilotDb,
   getStore,
+  hydratePilotDb,
   syncFirebaseUserClaims,
 } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
@@ -54,6 +55,17 @@ export async function POST(request: Request) {
       );
     }
 
+    await hydratePilotDb([
+      "clinics",
+      "users",
+      "user_roles",
+      "clinic_staff",
+      "doctors",
+      "subscription_plans",
+      "clinic_subscriptions",
+      "contact_inquiries",
+      "audit_logs",
+    ]);
     const db = getStore();
     const cfg = getServerConfig();
     const demoFlag = isDemoMode();
@@ -118,22 +130,6 @@ export async function POST(request: Request) {
     };
 
     if (cfg.appMode === "production") {
-      await firestoreSetDoc("clinics", clinicId, clinic);
-      await firestoreSetDoc("users", ownerUserId, {
-        id: ownerUserId,
-        phone: normalizedPhone,
-        email,
-        full_name: parsed.data.ownerName.trim(),
-        role: "clinic_owner",
-        clinic_id: clinicId,
-        clinic_name: clinic.name,
-        clinic_code: clinicCode,
-        is_active: true,
-        is_demo: false,
-        created_at: nowIso,
-        updated_at: nowIso,
-      });
-      await firestoreSetDoc("doctors", doctorId, doctor);
       try {
         await syncFirebaseUserClaims(ownerUserId, {
           role: "clinic_owner",
@@ -209,6 +205,16 @@ export async function POST(request: Request) {
     });
 
     commitStore();
+    await flushPilotDb([
+      "clinics",
+      "users",
+      "user_roles",
+      "clinic_staff",
+      "doctors",
+      "clinic_subscriptions",
+      "contact_inquiries",
+      "audit_logs",
+    ]);
 
     return NextResponse.json(
       {

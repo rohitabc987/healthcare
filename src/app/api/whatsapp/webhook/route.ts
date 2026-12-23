@@ -1,10 +1,28 @@
 import { NextResponse } from "next/server";
 import { safeEqualString, verifyMetaWebhookSignature } from "@/lib/auth/crypto";
 import { getServerConfig } from "@/lib/env";
+import { flushPilotDb, hydratePilotDb } from "@/lib/repositories";
 import {
   processInboundWhatsAppMessage,
   processStatusUpdate,
 } from "@/lib/services/whatsapp";
+
+const WEBHOOK_COLLECTIONS = [
+  "clinics",
+  "doctors",
+  "patients",
+  "clinic_patients",
+  "patient_consents",
+  "conversations",
+  "messages",
+  "webhook_events",
+  "appointments",
+  "callback_requests",
+  "followups",
+  "patient_portal_tokens",
+  "notifications",
+  "audit_logs",
+] as const;
 
 /**
  * GET /api/whatsapp/webhook
@@ -102,6 +120,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
 
+  await hydratePilotDb([...WEBHOOK_COLLECTIONS]);
   const results: Array<Record<string, unknown>> = [];
 
   for (const entry of payload.entry ?? []) {
@@ -165,6 +184,7 @@ export async function POST(request: Request) {
     }
   }
 
+  await flushPilotDb([...WEBHOOK_COLLECTIONS]);
   // Always return 200 promptly once accepted & processed idempotently
   return NextResponse.json({ received: true, results }, { status: 200 });
 }

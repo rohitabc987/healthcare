@@ -6,7 +6,7 @@ import {
   requireSession,
 } from "@/lib/auth/guards";
 import { getServerConfig } from "@/lib/env";
-import { getStore } from "@/lib/repositories";
+import { getStore, hydratePilotDb } from "@/lib/repositories";
 import { addDaysIsoDate, todayIsoDate } from "@/lib/utils";
 
 export async function GET(request: Request) {
@@ -21,6 +21,20 @@ export async function GET(request: Request) {
     const cutoff = Date.now() - safeDays * 86400 * 1000;
     const today = todayIsoDate();
 
+    await hydratePilotDb([
+      "clinics",
+      "clinic_patients",
+      "patients",
+      "doctors",
+      "appointments",
+      "followups",
+      "followup_reminders",
+      "callback_requests",
+      "conversations",
+      "messages",
+      "lab_orders",
+      "medicine_orders",
+    ]);
     const db = getStore();
     const clinic = db.clinics.find((c) => c.id === clinicId);
     if (!clinic) {

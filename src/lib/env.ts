@@ -5,10 +5,14 @@
  */
 
 export type RuntimeMode = "demo" | "production";
+export type OtpProvider = "whatsapp" | "firebase" | "mock";
 
 export interface ServerConfig {
   appMode: RuntimeMode;
   whatsappMode: RuntimeMode;
+  otpProvider: OtpProvider;
+  whatsappOtpTemplateName: string;
+  whatsappOtpTemplateLanguage: string;
   hasFirebaseClientConfig: boolean;
   hasFirebaseAdminConfig: boolean;
   hasFirebaseConfig: boolean;
@@ -90,12 +94,27 @@ export function getServerConfig(): ServerConfig {
       ? "production"
       : "demo";
 
+  const requestedOtpProvider = process.env.AUTH_OTP_PROVIDER?.trim().toLowerCase();
+  const otpProvider: OtpProvider =
+    requestedOtpProvider === "firebase"
+      ? "firebase"
+      : requestedOtpProvider === "mock"
+      ? "mock"
+      : "whatsapp";
+  const whatsappOtpTemplateName =
+    process.env.WHATSAPP_OTP_TEMPLATE_NAME?.trim() || "login_otp";
+  const whatsappOtpTemplateLanguage =
+    process.env.WHATSAPP_OTP_TEMPLATE_LANGUAGE?.trim() || "en";
+
   const sessionSecret = process.env.SESSION_SECRET?.trim() || DEFAULT_DEV_SECRET;
   const cronSecret = process.env.CRON_SECRET?.trim() || "dev-cron-secret";
 
   return {
     appMode,
     whatsappMode,
+    otpProvider,
+    whatsappOtpTemplateName,
+    whatsappOtpTemplateLanguage,
     hasFirebaseClientConfig,
     hasFirebaseAdminConfig,
     hasFirebaseConfig,

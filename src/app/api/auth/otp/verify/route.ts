@@ -5,11 +5,13 @@ import {
   verifyDemoOtpChallenge,
   verifyFirebasePhoneIdToken,
 } from "@/lib/auth/otp";
+import { verifyWhatsAppOtp } from "@/lib/auth/whatsapp-otp";
 import { getServerConfig } from "@/lib/env";
 import {
   commitStore,
   firestoreFindUserByPhone,
   getStore,
+  hydratePilotDb,
   syncFirebaseUserClaims,
 } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
@@ -17,7 +19,7 @@ import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { normalizePhone } from "@/lib/utils";
 import type { UserRole } from "@/lib/constants";
 
-const demoVerifySchema = z.object({
+const otpVerifySchema = z.object({
   phone: z.string().min(10).max(20),
   otp: z.string().regex(/^\d{6}$/, "OTP must be a 6-digit code."),
 });
@@ -46,8 +48,10 @@ export async function POST(request: Request) {
   const cfg = getServerConfig();
   let verifiedPhone = "";
   let firebaseUid: string | null = null;
+  let verifyMethod = "whatsapp_otp";
 
-  if (cfg.appMode === "production" || typeof body.idToken === "string") {
+  if (typeof body.idToken === "string") {
+    verifyMethod = "firebase_phone_auth";
     const parsed = firebaseVerifySchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -71,25 +75,40 @@ export async function POST(request: Request) {
       );
     }
   } else {
-    const parsed = demoVerifySchema.safeParse(body);
+    const parsed = otpVerifySchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         { error: "Enter your mobile number and 6-digit OTP." },
         { status: 400 }
       );
     }
-    const result = verifyDemoOtpChallenge(parsed.data.phone, parsed.data.otp);
-    if (!result.valid) {
-      return NextResponse.json(
-        { error: result.reason || "Invalid OTP code." },
-        { status: 401 }
-      );
+
+    if (cfg.otpProvider === "whatsapp") {
+      verifyMethod = "whatsapp_otp";
+      const result = await verifyWhatsAppOtp(parsed.data.phone, parsed.data.otp);
+      if (!result.valid) {
+        return NextResponse.json(
+          { error: result.reason || "Invalid OTP code." },
+          { status: 401 }
+        );
+      }
+      verifiedPhone = result.phone;
+    } else {
+      verifyMethod = "demo_otp";
+      const result = verifyDemoOtpChallenge(parsed.data.phone, parsed.data.otp);
+      if (!result.valid) {
+        return NextResponse.json(
+          { error: result.reason || "Invalid OTP code." },
+          { status: 401 }
+        );
+      }
+      verifiedPhone = result.phone;
     }
-    verifiedPhone = result.phone;
   }
 
-  // Production Firestore lookup (when Firebase Admin is configured)
-  if (cfg.appMode === "production" && firebaseUid) {
+  // Production Cloud Firestore lookup (works for BOTH WhatsApp OTP & Firebase Phone Auth!)
+  if (cfg.appMode === "production") {
+    await hydratePilotDb(["users", "user_roles", "clinics"]);
     const fsUser = (await firestoreFindUserByPhone(verifiedPhone)) as
       | {
           id: string;
@@ -107,7 +126,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Mobile number verified, but no clinic or patient profile is registered with this number yet. Please register your clinic first.",
+            "Mobile number verified, but no clinic or staff profile is registered with this number yet. Please ask your admin to onboard you.",
         },
         { status: 404 }
       );
@@ -120,20 +139,31 @@ export async function POST(request: Request) {
       );
     }
 
-    const role = (fsUser.role || "patient") as UserRole;
-    await syncFirebaseUserClaims(firebaseUid, {
-      role,
-      clinicId: fsUser.clinic_id ?? null,
-    });
+    const memDb = getStore();
+    const roleRow = memDb.user_roles.find((r) => r.user_id === fsUser.id);
+    const role = (fsUser.role || roleRow?.role || "patient") as UserRole;
+    const clinicId = fsUser.clinic_id ?? roleRow?.clinic_id ?? null;
+    const clinicRow = clinicId
+      ? memDb.clinics.find((c) => c.id === clinicId)
+      : undefined;
 
+    if (firebaseUid) {
+      try {
+        await syncFirebaseUserClaims(firebaseUid, { role, clinicId });
+      } catch {
+        // Non-fatal; session cookie still enforces RBAC on every API route
+      }
+    }
+
+    const userId = firebaseUid || fsUser.id;
     const session = buildSessionPayload({
-      userId: firebaseUid,
+      userId,
       email: fsUser.email || `${verifiedPhone}@phone.local`,
       fullName: fsUser.full_name || verifiedPhone,
       role,
-      clinicId: fsUser.clinic_id ?? null,
-      clinicName: fsUser.clinic_name ?? null,
-      clinicCode: fsUser.clinic_code ?? null,
+      clinicId,
+      clinicName: fsUser.clinic_name ?? clinicRow?.name ?? null,
+      clinicCode: fsUser.clinic_code ?? clinicRow?.clinic_code ?? null,
       isDemo: false,
     });
 
@@ -146,17 +176,18 @@ export async function POST(request: Request) {
 
     const response = NextResponse.json({
       user: {
-        id: firebaseUid,
+        id: userId,
         phone: verifiedPhone,
         email: session.email,
         fullName: session.fullName,
         role,
-        clinicId: session.clinicId,
+        clinicId,
         clinicName: session.clinicName,
         clinicCode: session.clinicCode,
         isDemo: false,
       },
       redirectTo,
+      verifyMethod,
     });
     attachSessionCookie(response, session);
     return response;
@@ -224,7 +255,7 @@ export async function POST(request: Request) {
     action: "auth.mobile_otp_login",
     entityType: "user",
     entityId: user.id,
-    metadata: { provider: "demo_otp" },
+    metadata: { provider: verifyMethod },
     ipAddress: ip,
   });
 
@@ -248,6 +279,7 @@ export async function POST(request: Request) {
       isDemo: user.is_demo,
     },
     redirectTo,
+    verifyMethod,
   });
   attachSessionCookie(response, session);
   return response;

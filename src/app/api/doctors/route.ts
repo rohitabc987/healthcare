@@ -7,7 +7,7 @@ import {
   requireClinicContext,
   requireSession,
 } from "@/lib/auth/guards";
-import { commitStore, getStore } from "@/lib/repositories";
+import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
 
 const createDoctorSchema = z.object({
@@ -23,6 +23,7 @@ export async function GET() {
     const session = await requireSession();
     assertRole(session, ["clinic_owner", "doctor", "receptionist", "super_admin"]);
     const clinicId = requireClinicContext(session);
+    await hydratePilotDb(["doctors", "doctor_availability"]);
     const db = getStore();
     const doctors = db.doctors
       .filter((d) => d.clinic_id === clinicId)
@@ -47,6 +48,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid doctor details." }, { status: 400 });
     }
 
+    await hydratePilotDb(["doctors", "doctor_availability"]);
     const db = getStore();
     const nowIso = new Date().toISOString();
     const doctor = {
@@ -86,6 +88,7 @@ export async function POST(request: Request) {
       entityId: doctor.id,
     });
     commitStore();
+    await flushPilotDb(["doctors", "doctor_availability", "audit_logs"]);
     return NextResponse.json({ doctor }, { status: 201 });
   } catch (err) {
     return handleApiError(err);

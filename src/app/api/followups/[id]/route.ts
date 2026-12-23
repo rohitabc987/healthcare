@@ -6,7 +6,7 @@ import {
   handleApiError,
   requireSession,
 } from "@/lib/auth/guards";
-import { commitStore, getStore } from "@/lib/repositories";
+import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
 
 const patchSchema = z.object({
@@ -32,6 +32,7 @@ export async function PATCH(
     assertRole(session, ["clinic_owner", "doctor", "receptionist", "super_admin"]);
     const { id } = await params;
 
+    await hydratePilotDb(["followups"]);
     const db = getStore();
     const fu = db.followups.find((f) => f.id === id);
     if (!fu) {
@@ -62,6 +63,7 @@ export async function PATCH(
       metadata: { status: fu.status },
     });
 
+    await flushPilotDb(["followups", "audit_logs"]);
     return NextResponse.json({ followup: fu });
   } catch (err) {
     return handleApiError(err);

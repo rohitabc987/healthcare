@@ -6,7 +6,7 @@ import {
   handleApiError,
   requireSession,
 } from "@/lib/auth/guards";
-import { commitStore, getStore } from "@/lib/repositories";
+import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
 import { checkAppointmentOverlap } from "@/lib/services/operations";
 import { sendClinicWhatsAppMessage } from "@/lib/services/whatsapp";
@@ -31,6 +31,15 @@ export async function PATCH(
     assertRole(session, ["clinic_owner", "doctor", "receptionist", "super_admin"]);
     const { id } = await params;
 
+    await hydratePilotDb([
+      "clinics",
+      "doctors",
+      "patients",
+      "patient_consents",
+      "appointments",
+      "conversations",
+      "messages",
+    ]);
     const db = getStore();
     const appt = db.appointments.find((a) => a.id === id);
     if (!appt) {
@@ -137,6 +146,7 @@ export async function PATCH(
       entityId: appt.id,
       metadata: { status: appt.status },
     });
+    await flushPilotDb(["appointments", "conversations", "messages", "audit_logs"]);
 
     return NextResponse.json({ appointment: appt });
   } catch (err) {

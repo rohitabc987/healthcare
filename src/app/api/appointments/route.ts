@@ -7,7 +7,7 @@ import {
   requireClinicContext,
   requireSession,
 } from "@/lib/auth/guards";
-import { commitStore, getStore } from "@/lib/repositories";
+import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
 import { checkAppointmentOverlap } from "@/lib/services/operations";
 import { sendClinicWhatsAppMessage } from "@/lib/services/whatsapp";
@@ -37,6 +37,16 @@ export async function GET(request: Request) {
     const dateFilter = url.searchParams.get("date") || "";
     const statusFilter = url.searchParams.get("status") || "";
 
+    await hydratePilotDb([
+      "clinics",
+      "doctors",
+      "patients",
+      "clinic_patients",
+      "patient_consents",
+      "appointments",
+      "conversations",
+      "messages",
+    ]);
     const db = getStore();
     const appointments = db.appointments
       .filter((a) => a.clinic_id === clinicId)
@@ -81,6 +91,16 @@ export async function POST(request: Request) {
       );
     }
 
+    await hydratePilotDb([
+      "clinics",
+      "doctors",
+      "patients",
+      "clinic_patients",
+      "patient_consents",
+      "appointments",
+      "conversations",
+      "messages",
+    ]);
     const db = getStore();
     const link = db.clinic_patients.find(
       (cp) => cp.clinic_id === clinicId && cp.patient_id === parsed.data.patientId
@@ -176,6 +196,7 @@ export async function POST(request: Request) {
       entityType: "appointment",
       entityId: appointment.id,
     });
+    await flushPilotDb(["appointments", "conversations", "messages", "audit_logs"]);
 
     return NextResponse.json({ appointment, whatsappStatus }, { status: 201 });
   } catch (err) {
