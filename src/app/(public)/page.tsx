@@ -157,6 +157,8 @@ export default function HomePage() {
         name: APP_BRAND.legalEntityName,
         alternateName: APP_BRAND.name,
         url: siteUrl,
+        logo: `${siteUrl}/logo-icon-1024.png`,
+        image: `${siteUrl}/og-image.png`,
         email: APP_BRAND.supportEmail,
         telephone: APP_BRAND.supportPhone,
         address: {

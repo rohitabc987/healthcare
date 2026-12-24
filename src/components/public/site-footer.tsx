@@ -8,8 +8,11 @@ export function SiteFooter() {
       <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="grid gap-10 md:grid-cols-4">
           <div className="md:col-span-2">
-            <BrandLogo />
-            <p className="mt-4 max-w-md text-sm leading-relaxed text-slate-600">
+            <BrandLogo size="lg" />
+            <p className="mt-2 text-xs font-semibold tracking-wide text-blue-700">
+              Stay Connected. Stay Healthy.
+            </p>
+            <p className="mt-3 max-w-md text-sm leading-relaxed text-slate-600">
               Helping clinics and healthcare teams across India manage patient communication, appointments, and follow-ups on WhatsApp.
             </p>
             <div className="mt-4 space-y-1 text-xs text-slate-600">
