@@ -7,6 +7,7 @@ import {
   requireClinicContext,
   requireSession,
 } from "@/lib/auth/guards";
+import { getClinicFollowupsForRole } from "@/lib/cache/server-loaders";
 import { flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
 import { scheduleFollowupWithReminder } from "@/lib/services/operations";
@@ -28,33 +29,11 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const statusFilter = url.searchParams.get("status") || "";
 
-    await hydratePilotDb([
-      "clinics",
-      "doctors",
-      "patients",
-      "clinic_patients",
-      "followups",
-      "followup_reminders",
-    ]);
-    const db = getStore();
     const includeClinical = canViewClinicalRecords(session.role);
-
-    const followups = db.followups
-      .filter((f) => f.clinic_id === clinicId)
-      .filter((f) => (!statusFilter ? true : f.status === statusFilter))
-      .sort((a, b) => a.followup_date.localeCompare(b.followup_date))
-      .map((f) => {
-        const reminders = db.followup_reminders.filter((r) => r.followup_id === f.id);
-        return {
-          ...f,
-          clinical_note: includeClinical ? f.clinical_note : null,
-          patient_name: db.patients.find((p) => p.id === f.patient_id)?.full_name ?? "Patient",
-          patient_phone: db.patients.find((p) => p.id === f.patient_id)?.phone ?? "",
-          doctor_name: db.doctors.find((d) => d.id === f.doctor_id)?.full_name ?? "Doctor",
-          reminder_status: reminders[0]?.status ?? "scheduled",
-          reminder_scheduled_for: reminders[0]?.scheduled_for ?? null,
-        };
-      });
+    const cached = await getClinicFollowupsForRole(clinicId, session.role);
+    const followups = statusFilter
+      ? cached.filter((f) => f.status === statusFilter)
+      : cached;
 
     return NextResponse.json({
       followups,

@@ -1,5 +1,9 @@
 import { getServerConfig } from "@/lib/env";
 import { getFirebaseAdminDb } from "@/lib/firebase/admin";
+import {
+  invalidateAdminCache,
+  invalidateClinicCache,
+} from "@/lib/cache/server-cache";
 import type { DatabaseState } from "./interfaces";
 import { getDemoStore } from "./demo-store";
 
@@ -115,6 +119,29 @@ export async function flushPilotDb(
   let batch = fsDb.batch();
   let opCount = 0;
   let totalWrites = 0;
+  const dirtyClinicIds = new Set<string>();
+  let touchedGlobal = false;
+
+  const markDirty = (col: CollectionKey, docData: Record<string, unknown> | undefined) => {
+    if (
+      col === "clinics" ||
+      col === "users" ||
+      col === "contact_inquiries" ||
+      col === "clinic_subscriptions"
+    ) {
+      touchedGlobal = true;
+    }
+    const cid = docData?.clinic_id;
+    if (typeof cid === "string" && cid) {
+      dirtyClinicIds.add(cid);
+    } else if (col === "clinics" && typeof docData?.id === "string") {
+      dirtyClinicIds.add(docData.id);
+    } else if (col === "patients" && Array.isArray(docData?.clinic_ids)) {
+      for (const c of docData.clinic_ids) {
+        if (typeof c === "string" && c) dirtyClinicIds.add(c);
+      }
+    }
+  };
 
   async function commitIfFull(force = false) {
     if (opCount === 0) return;
@@ -139,6 +166,7 @@ export async function flushPilotDb(
 
       if (prev.get(id) !== serialized) {
         batch.set(fsDb.collection(col).doc(id), clean, { merge: false });
+        markDirty(col, clean as unknown as Record<string, unknown>);
         opCount += 1;
         totalWrites += 1;
         await commitIfFull(false);
@@ -148,6 +176,14 @@ export async function flushPilotDb(
     for (const oldId of prev.keys()) {
       if (!next.has(oldId)) {
         batch.delete(fsDb.collection(col).doc(oldId));
+        const prevJson = prev.get(oldId);
+        if (prevJson) {
+          try {
+            markDirty(col, JSON.parse(prevJson) as Record<string, unknown>);
+          } catch {
+            touchedGlobal = true;
+          }
+        }
         opCount += 1;
         totalWrites += 1;
         await commitIfFull(false);
@@ -158,6 +194,17 @@ export async function flushPilotDb(
   }
 
   await commitIfFull(true);
+
+  // Automatically invalidate ONLY the affected clinic/admin caches when writes occurred!
+  if (totalWrites > 0) {
+    for (const cid of dirtyClinicIds) {
+      invalidateClinicCache(cid);
+    }
+    if (touchedGlobal || dirtyClinicIds.size > 0) {
+      invalidateAdminCache();
+    }
+  }
+
   return totalWrites;
 }
 

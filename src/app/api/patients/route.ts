@@ -8,6 +8,7 @@ import {
   requireSession,
 } from "@/lib/auth/guards";
 import { APP_BRAND } from "@/lib/constants";
+import { getCachedClinicPatients } from "@/lib/cache/server-loaders";
 import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
 import { scheduleFollowupWithReminder } from "@/lib/services/operations";
@@ -42,65 +43,14 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const q = (url.searchParams.get("q") || "").trim().toLowerCase();
 
-    await hydratePilotDb([
-      "clinics",
-      "doctors",
-      "patients",
-      "clinic_patients",
-      "patient_consents",
-      "appointments",
-      "followups",
-      "followup_reminders",
-      "conversations",
-      "messages",
-    ]);
-    const db = getStore();
-    const patients = db.clinic_patients
-      .filter((cp) => cp.clinic_id === clinicId && cp.is_active)
-      .map((cp) => {
-        const patient = db.patients.find((p) => p.id === cp.patient_id);
-        if (!patient) return null;
-        const consent = db.patient_consents.find(
-          (pc) =>
-            pc.clinic_id === clinicId &&
-            pc.patient_id === patient.id &&
-            pc.channel === "whatsapp"
-        );
-        const apptCount = db.appointments.filter(
-          (a) => a.clinic_id === clinicId && a.patient_id === patient.id
-        ).length;
-        const pendingFollowups = db.followups.filter(
-          (f) =>
-            f.clinic_id === clinicId &&
-            f.patient_id === patient.id &&
-            ["upcoming", "reminder_sent", "patient_responded", "overdue"].includes(f.status)
-        ).length;
-
-        return {
-          ...sanitizePatientForClinic(patient as unknown as Record<string, unknown>),
-          full_name: patient.full_name,
-          phone: patient.phone,
-          health_id: patient.health_id ?? null,
-          created_at: patient.created_at,
-          clinic_patient_id: cp.id,
-          clinic_patient_code: cp.clinic_patient_code,
-          registered_via: cp.registered_via,
-          onboarding_state: cp.onboarding_state,
-          last_visit_at: cp.last_visit_at,
-          administrative_notes: cp.administrative_notes,
-          whatsapp_consent: consent?.status ?? "pending",
-          appointment_count: apptCount,
-          pending_followups: pendingFollowups,
-        };
-      })
-      .filter((p): p is NonNullable<typeof p> => Boolean(p))
-      .filter((p) => {
-        if (!q) return true;
-        return `${p.full_name} ${p.phone} ${p.health_id || ""} ${p.clinic_patient_code}`
-          .toLowerCase()
-          .includes(q);
-      })
-      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    const allPatients = await getCachedClinicPatients(clinicId);
+    const patients = q
+      ? allPatients.filter((p) =>
+          `${p.full_name} ${p.phone} ${p.health_id || ""} ${p.clinic_patient_code}`
+            .toLowerCase()
+            .includes(q)
+        )
+      : allPatients;
 
     return NextResponse.json({ patients });
   } catch (err) {

@@ -244,14 +244,14 @@ export const WHATSAPP_TEMPLATES: WhatsAppTemplateDef[] = [
   },
 ];
 
-export function buildWhatsAppQrUrl(clinicCode: string): string {
-  const prefill = `Hello ${APP_BRAND.name} ${clinicCode.toUpperCase()}`;
-  const encoded = encodeURIComponent(prefill);
-  return `https://wa.me/${APP_BRAND.whatsappBusinessNumber}?text=${encoded}`;
+export function buildClinicPrefillText(clinicCode: string): string {
+  return `Hi, I want to connect with my clinic on ${APP_BRAND.name}. (Ref: ${clinicCode.toUpperCase()})`;
 }
 
-export function buildClinicPrefillText(clinicCode: string): string {
-  return `Hello ${APP_BRAND.name} ${clinicCode.toUpperCase()}`;
+export function buildWhatsAppQrUrl(clinicCode: string): string {
+  const prefill = buildClinicPrefillText(clinicCode);
+  const encoded = encodeURIComponent(prefill);
+  return `https://wa.me/${APP_BRAND.whatsappBusinessNumber}?text=${encoded}`;
 }
 
 /**
@@ -271,6 +271,8 @@ export const PILOT_FEATURES = {
   patientPortal: false,
   /** Standalone analytics tab (Overview already displays core metrics & charts). */
   extraAnalyticsTab: false,
+  /** Online teleconsultation booking via WhatsApp (pilot focuses on physical clinic visits only). */
+  onlineConsultations: false,
 } as const;
 
 export const PUBLIC_NAV_LINKS = [

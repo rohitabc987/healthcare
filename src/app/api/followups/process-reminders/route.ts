@@ -58,3 +58,6 @@ export async function POST(request: Request) {
     return handleApiError(err);
   }
 }
+
+/** Vercel Cron triggers scheduled routes via HTTP GET with Bearer CRON_SECRET. */
+export const GET = POST;

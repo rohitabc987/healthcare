@@ -1,4 +1,4 @@
-import { APP_BRAND } from "@/lib/constants";
+import { APP_BRAND, PILOT_FEATURES } from "@/lib/constants";
 import { generateId } from "@/lib/auth/crypto";
 import { commitStore, getStore } from "@/lib/repositories";
 import { addDaysIsoDate, todayIsoDate } from "@/lib/utils";
@@ -114,17 +114,25 @@ export function handlePatientBotInput(params: {
         : `No upcoming follow-up date is scheduled yet.`,
       ``,
       `Reply with an option:`,
-      `1. Request Online Consultation`,
-      `2. Book Physical Visit`,
-      `3. Remind Me Later`,
-      `4. Contact Clinic`,
+      ...(PILOT_FEATURES.onlineConsultations
+        ? [
+            `1. Request Online Consultation`,
+            `2. Book Physical Visit`,
+            `3. Remind Me Later`,
+            `4. Contact Clinic`,
+          ]
+        : [
+            `1. Book Physical Visit`,
+            `2. Remind Me Later`,
+            `3. Contact Clinic`,
+          ]),
     ];
     return { replyText: lines.join("\n"), action: "followup_shown" };
   }
 
   // Sub-menu: inside My Follow-up or Book Appointment
   if (state.step === "followup_menu") {
-    if (raw === "1") {
+    if (PILOT_FEATURES.onlineConsultations && raw === "1") {
       params.conversation.bot_state = { step: "online_date", draft: {} };
       return {
         replyText:
@@ -134,7 +142,10 @@ export function handlePatientBotInput(params: {
         action: "prompt_next_step",
       };
     }
-    if (raw === "2") {
+    const physicalKey = PILOT_FEATURES.onlineConsultations ? "2" : "1";
+    const remindKey = PILOT_FEATURES.onlineConsultations ? "3" : "2";
+    const contactKey = PILOT_FEATURES.onlineConsultations ? "4" : "3";
+    if (raw === physicalKey) {
       params.conversation.bot_state = { step: "physical_date", draft: {} };
       return {
         replyText:
@@ -144,7 +155,7 @@ export function handlePatientBotInput(params: {
         action: "prompt_next_step",
       };
     }
-    if (raw === "3") {
+    if (raw === remindKey) {
       params.conversation.bot_state = { step: "idle", draft: {} };
       return {
         replyText:
@@ -152,7 +163,7 @@ export function handlePatientBotInput(params: {
         action: "remind_later",
       };
     }
-    if (raw === "4") {
+    if (raw === contactKey) {
       params.conversation.bot_state = { step: "idle", draft: {} };
       return {
         replyText: `Contact ${params.clinic.name}\nPhone: +${params.clinic.phone}\nAddress: ${params.clinic.address}\n\nReply MENU anytime.`,
@@ -166,10 +177,18 @@ export function handlePatientBotInput(params: {
     return {
       replyText: [
         `Book Appointment at ${params.clinic.name}`,
-        `1. Request Online Consultation`,
-        `2. Book Physical Visit`,
-        `3. Remind Me Later`,
-        `4. Contact Clinic`,
+        ...(PILOT_FEATURES.onlineConsultations
+          ? [
+              `1. Request Online Consultation`,
+              `2. Book Physical Visit`,
+              `3. Remind Me Later`,
+              `4. Contact Clinic`,
+            ]
+          : [
+              `1. Book Physical Visit`,
+              `2. Remind Me Later`,
+              `3. Contact Clinic`,
+            ]),
       ].join("\n"),
       action: "prompt_next_step",
     };
@@ -421,5 +440,9 @@ export function handlePatientBotInput(params: {
     };
   }
 
-  return null;
+  // Safe polite fallback for random / unrecognized messages (never give medical advice)
+  return {
+    replyText: `Sorry, I didn't understand that message.\n\nReply *MENU* to see your options for *${params.clinic.name}* (or reply *STOP* anytime to pause reminders).`,
+    action: "menu_shown",
+  };
 }

@@ -10,6 +10,8 @@ export interface OutboundSendRequest {
   templateParams?: string[];
   /** Set true for Meta AUTHENTICATION OTP templates (adds required Copy Code button component). */
   isAuthenticationTemplate?: boolean;
+  /** Optional free-form WhatsApp interactive reply buttons (max 3, inside 24h window only). */
+  interactiveButtons?: Array<{ id: string; title: string }>;
   phoneNumberId?: string | null;
   forceDemo?: boolean;
 }
@@ -44,6 +46,25 @@ export function buildWhatsAppMessagePayload(req: OutboundSendRequest): Record<st
         name: req.templateName,
         language: { code: req.templateLanguage || "en" },
         components,
+      },
+    };
+  }
+
+  if (req.interactiveButtons && req.interactiveButtons.length > 0) {
+    return {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to,
+      type: "interactive",
+      interactive: {
+        type: "button",
+        body: { text: req.body },
+        action: {
+          buttons: req.interactiveButtons.slice(0, 3).map((b) => ({
+            type: "reply",
+            reply: { id: b.id, title: b.title.slice(0, 20) },
+          })),
+        },
       },
     };
   }

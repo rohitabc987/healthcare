@@ -9,7 +9,10 @@ import {
   buildClinicSearchTokens,
   buildPatientSearchTokens,
 } from "./patient-identity";
-import { handlePatientBotInput } from "./whatsapp-bot";
+import {
+  buildMainMenuMessage,
+  handlePatientBotInput,
+} from "./whatsapp-bot";
 import type {
   ClinicRecord,
   ConversationRecord,
@@ -38,6 +41,8 @@ export function extractClinicCodeFromText(text: string): string | null {
       return clinic.clinic_code;
     }
   }
+  const refMatch = trimmed.match(/\(REF:\s*([A-Z0-9_]{5,24})\)/i);
+  if (refMatch) return refMatch[1].toUpperCase();
   const brandUpper = APP_BRAND.name.toUpperCase();
   const re = new RegExp(`(?:HELLO\\s+${brandUpper}|YES|CONFIRM)\\s+([A-Z0-9_]{5,24})`, "i");
   const match = trimmed.match(re);
@@ -248,7 +253,9 @@ export async function processInboundWhatsAppMessage(
   let viaQrCode = false;
 
   if (extractedCode) {
-    clinic = db.clinics.find((c) => c.clinic_code.toUpperCase() === extractedCode);
+    clinic = db.clinics.find(
+      (c) => c.clinic_code.toUpperCase() === extractedCode && c.status === "active"
+    );
     viaQrCode = Boolean(clinic);
   }
 
@@ -273,15 +280,58 @@ export async function processInboundWhatsAppMessage(
     }
   }
 
+  // If sender is brand-new (no QR code & no prior conversation), allow picking
+  // an active pilot clinic by replying with its list number ("1", "2", ...).
+  const activePilotClinics = [...db.clinics]
+    .filter((c) => c.status === "active")
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))
+    .slice(0, 10);
+
   if (!clinic) {
+    const trimmedChoice = msg.text.trim();
+    if (/^\d+$/.test(trimmedChoice)) {
+      const idx = Number(trimmedChoice) - 1;
+      if (idx >= 0 && idx < activePilotClinics.length) {
+        clinic = activePilotClinics[idx];
+        viaQrCode = true; // Triggers clean 1-tap Confirm clinic flow
+      }
+    }
+  }
+
+  if (!clinic) {
+    const lines =
+      activePilotClinics.length > 0
+        ? [
+            `Welcome to *${APP_BRAND.name}*!`,
+            ``,
+            `Please reply with the number of the clinic you want to connect with:`,
+            ...activePilotClinics.map(
+              (c, i) => `${i + 1}. ${c.name} (${c.city})`
+            ),
+            ``,
+            `Or scan the QR code at your clinic's reception desk.`,
+          ]
+        : [
+            `Welcome to *${APP_BRAND.name}*!`,
+            `Please scan the QR code at your clinic's reception desk to get started.`,
+          ];
+
+    await sendWhatsAppMessageViaAdapter({
+      toPhone: normalizedFrom,
+      messageType: "text",
+      body: lines.join("\n"),
+      phoneNumberId: msg.recipientPhoneNumberId,
+      forceDemo: msg.isDemo,
+    });
+
     webhookEvent.processing_status = "processed";
-    webhookEvent.error_message = "No matching clinic code found for sender.";
+    webhookEvent.error_message = "Unmatched clinic — sent pilot clinic picker.";
     webhookEvent.processed_at = new Date().toISOString();
     commitStore();
     return {
       status: "unmatched_clinic",
       eventKey,
-      note: `No clinic matched. Patient must send the clinic QR code (e.g., Hello ${APP_BRAND.name} KNP_AASTHA_101).`,
+      note: "Unknown sender received active pilot clinic picker list.",
     };
   }
 
@@ -290,7 +340,10 @@ export async function processInboundWhatsAppMessage(
     trimmedUpper === "YES" ||
     trimmedUpper.startsWith("YES ") ||
     trimmedUpper.startsWith("CONFIRM");
-  const isOptOutReply = trimmedUpper === "STOP" || trimmedUpper === "UNSUBSCRIBE";
+  const isOptOutReply =
+    trimmedUpper === "STOP" ||
+    trimmedUpper === "UNSUBSCRIBE" ||
+    trimmedUpper === "NOT NOW";
 
   const { patient, clinicPatient, isNewToClinic } = findOrCreatePatientForClinic({
     clinic,
@@ -379,17 +432,77 @@ export async function processInboundWhatsAppMessage(
       consent.updated_at = nowIso;
     }
     conversation.status = "open";
+    conversation.bot_state = { step: "menu", draft: {} };
+    // Immediately send the clinic welcome + menu so patients aren't left hanging
+    const confirmedBody = [
+      `Thank you! Your WhatsApp number is now connected with *${clinic.name}*.`,
+      ``,
+      buildMainMenuMessage(clinic.name),
+    ].join("\n");
+    const sentWelcome = await sendWhatsAppMessageViaAdapter({
+      toPhone: normalizedFrom,
+      messageType: "text",
+      body: confirmedBody,
+      phoneNumberId: clinic.whatsapp_phone_number_id,
+      forceDemo: msg.isDemo,
+    });
+    const wTs = new Date().toISOString();
+    db.messages.push({
+      id: generateId(),
+      conversation_id: conversation.id,
+      clinic_id: clinic.id,
+      patient_id: patient.id,
+      wa_message_id: sentWelcome.waMessageId || null,
+      direction: "outbound",
+      sender_type: "system",
+      sender_user_id: null,
+      recipient_phone_number_id: clinic.whatsapp_phone_number_id,
+      message_type: "text",
+      template_name: null,
+      body: confirmedBody,
+      delivery_status: sentWelcome.success ? "sent" : "failed",
+      failure_reason: sentWelcome.error ?? null,
+      is_demo: sentWelcome.isDemo,
+      sent_at: wTs,
+      created_at: wTs,
+      updated_at: wTs,
+    });
+  }
+
+  // Handle polite "Not now" / STOP acknowledgment during QR onboarding
+  if (trimmedUpper === "NOT NOW") {
+    const byeBody = `No problem! You will not receive updates from *${clinic.name}*. You can scan the clinic QR code anytime if you change your mind.`;
+    await sendWhatsAppMessageViaAdapter({
+      toPhone: normalizedFrom,
+      messageType: "text",
+      body: byeBody,
+      phoneNumberId: clinic.whatsapp_phone_number_id,
+      forceDemo: msg.isDemo,
+    });
   }
 
   // Send automatic confirmation prompt when a NEW patient scans a clinic QR code
-  if (isNewToClinic && viaQrCode && !isConfirmReply) {
-    const confirmBody = `Please confirm connecting your WhatsApp number with ${clinic.name} (${clinic.city}). Tap Confirm below to receive appointment and follow-up updates.`;
+  // or picks a clinic from the "Hi" list. Uses FREE interactive reply buttons
+  // inside the open 24-hour customer service window (zero template fee!).
+  if (isNewToClinic && viaQrCode && !isConfirmReply && !isOptOutReply) {
+    const confirmBody = [
+      `*Welcome to ${clinic.name}*`,
+      ``,
+      `Tap *Confirm* below to connect your WhatsApp number with *${clinic.name}, ${clinic.city}* for:`,
+      `• Appointment updates`,
+      `• Follow-up visit reminders`,
+      `• Clinic timings & help`,
+      ``,
+      `No app download needed. Reply *STOP* anytime to opt out.`,
+    ].join("\n");
     const sent = await sendWhatsAppMessageViaAdapter({
       toPhone: normalizedFrom,
-      messageType: "template",
-      templateName: "clinic_association_confirm",
-      templateParams: [clinic.name, clinic.city],
+      messageType: "text",
       body: confirmBody,
+      interactiveButtons: [
+        { id: "confirm", title: "Confirm" },
+        { id: "not_now", title: "Not now" },
+      ],
       phoneNumberId: clinic.whatsapp_phone_number_id,
       forceDemo: msg.isDemo,
     });
@@ -403,8 +516,8 @@ export async function processInboundWhatsAppMessage(
       sender_type: "system",
       sender_user_id: null,
       recipient_phone_number_id: clinic.whatsapp_phone_number_id,
-      message_type: "template",
-      template_name: "clinic_association_confirm",
+      message_type: "text",
+      template_name: null,
       body: confirmBody,
       delivery_status: sent.success ? "sent" : "failed",
       failure_reason: sent.error ?? null,

@@ -98,12 +98,12 @@ describe("Phase 8 — WhatsApp-First Clinic Pilot MVP Tests (7 Scenarios)", () =
     assert.equal(createdReminders[0].status, "cancelled");
   });
 
-  it("Test 4: Complete WhatsApp bot flow (MENU, Follow-up, Online, Physical, Callback, Records)", async () => {
-    const sendIn = async (id: string, text: string) =>
+  it("Test 4: Complete WhatsApp bot flow (pilot physical-only, clinic picker, fallback, Callback, Records)", async () => {
+    const sendIn = async (id: string, text: string, phone = "919839112233") =>
       processInboundWhatsAppMessage(
         {
           waMessageId: `wamid.BOT_${id}`,
-          fromPhone: "919839112233",
+          fromPhone: phone,
           recipientPhoneNumberId: "demo-phone",
           text,
           messageType: "text",
@@ -113,37 +113,44 @@ describe("Phase 8 — WhatsApp-First Clinic Pilot MVP Tests (7 Scenarios)", () =
         { signatureValid: true, rawPayload: {} }
       );
 
+    // Brand-new unknown sender says "Hi" -> gets active pilot clinic picker list
+    const hiRes = await sendIn("HI_NEW", "Hi", "919999000111");
+    assert.equal(hiRes.status, "unmatched_clinic");
+    assert.match(hiRes.note || "", /pilot clinic picker/i);
+
+    // Replying "1" routes directly into clinic #1 with 1-tap Confirm prompt
+    const pickRes = await sendIn("PICK_1", "1", "919999000111");
+    assert.equal(pickRes.status, "processed");
+
     await sendIn("1", "MENU");
     const db = getStore();
     const lastAfterMenu = db.messages.filter((m) => m.direction === "outbound").at(-1);
     assert.ok(lastAfterMenu?.body.includes("1. My Follow-up"));
     assert.ok(lastAfterMenu?.body.includes("5. Contact Clinic"));
 
-    // Option 1 -> My Follow-up
+    // Option 1 -> My Follow-up (pilot physical-only: NO Online Consultation option)
     await sendIn("2", "1");
     const lastAfterFu = db.messages.filter((m) => m.direction === "outbound").at(-1);
-    assert.ok(lastAfterFu?.body.includes("Request Online Consultation"));
+    assert.ok(lastAfterFu?.body.includes("1. Book Physical Visit"));
+    assert.equal(lastAfterFu?.body.includes("Request Online Consultation"), false);
 
-    // Online consultation request flow
-    await sendIn("3", "1"); // Online Consultation
-    await sendIn("4", addDaysIsoDate(todayIsoDate(), 2));
-    await sendIn("5", "11:30");
-    await sendIn("6", "VIDEO");
+    // Physical appointment request flow (option 1 in pilot)
     const beforeAppts = db.appointments.length;
-    await sendIn("7", "Follow-up fever review");
-    assert.equal(db.appointments.length, beforeAppts + 1);
-    assert.equal(db.appointments[0].status, "requested"); // PENDING doctor review
-    assert.equal(db.appointments[0].consultation_mode, "online_video");
-
-    // Physical appointment request flow
     await sendIn("8", "MENU");
     await sendIn("9", "2");
-    await sendIn("10", "2"); // Physical Visit
+    await sendIn("10", "1"); // Physical Visit
     await sendIn("11", addDaysIsoDate(todayIsoDate(), 3));
     await sendIn("12", "10:30");
     await sendIn("13", "Routine check");
+    assert.equal(db.appointments.length, beforeAppts + 1);
     assert.equal(db.appointments[0].consultation_mode, "physical");
     assert.equal(db.appointments[0].status, "requested");
+
+    // Random unrecognized message -> polite fallback pointing to MENU (never silence)
+    await sendIn("RAND", "asdfgh random text");
+    const lastFallback = db.messages.filter((m) => m.direction === "outbound").at(-1);
+    assert.ok(lastFallback?.body.includes("didn't understand"));
+    assert.ok(lastFallback?.body.includes("MENU"));
 
     // Callback request flow
     await sendIn("14", "MENU");

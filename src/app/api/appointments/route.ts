@@ -7,6 +7,7 @@ import {
   requireClinicContext,
   requireSession,
 } from "@/lib/auth/guards";
+import { getCachedClinicAppointments } from "@/lib/cache/server-loaders";
 import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { recordAuditLog } from "@/lib/services/audit";
 import { checkAppointmentOverlap } from "@/lib/services/operations";
@@ -37,32 +38,15 @@ export async function GET(request: Request) {
     const dateFilter = url.searchParams.get("date") || "";
     const statusFilter = url.searchParams.get("status") || "";
 
-    await hydratePilotDb([
-      "clinics",
-      "doctors",
-      "patients",
-      "clinic_patients",
-      "patient_consents",
-      "appointments",
-      "conversations",
-      "messages",
-    ]);
-    const db = getStore();
-    const appointments = db.appointments
-      .filter((a) => a.clinic_id === clinicId)
+    const { appointments: cached } = await getCachedClinicAppointments(clinicId);
+    const appointments = cached
       .filter((a) => (!dateFilter ? true : a.appointment_date === dateFilter))
       .filter((a) => (!statusFilter ? true : a.status === statusFilter))
       .sort((a, b) =>
         `${a.appointment_date} ${a.start_time}`.localeCompare(
           `${b.appointment_date} ${b.start_time}`
         )
-      )
-      .map((a) => ({
-        ...a,
-        patient_name: db.patients.find((p) => p.id === a.patient_id)?.full_name ?? "Patient",
-        patient_phone: db.patients.find((p) => p.id === a.patient_id)?.phone ?? "",
-        doctor_name: db.doctors.find((d) => d.id === a.doctor_id)?.full_name ?? "Doctor",
-      }));
+      );
 
     return NextResponse.json({ appointments });
   } catch (err) {
