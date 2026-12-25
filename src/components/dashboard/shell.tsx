@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  ArrowLeft,
   BarChart3,
   CalendarDays,
   Clock,
@@ -70,11 +71,25 @@ export function DashboardShell({
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [exitingAdminView, setExitingAdminView] = React.useState(false);
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");
     router.refresh();
+  }
+
+  async function handleBackToAdmin() {
+    setExitingAdminView(true);
+    try {
+      await fetch("/api/admin/clinics/switch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clinicId: null }),
+      });
+    } finally {
+      window.location.assign("/admin");
+    }
   }
 
   const navContent = (
@@ -135,13 +150,15 @@ export function DashboardShell({
         })}
 
         {user.role === "super_admin" && (
-          <Link
-            href="/admin"
-            className="mt-3 flex items-center gap-3 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2.5 text-sm font-medium text-indigo-800"
+          <button
+            type="button"
+            onClick={handleBackToAdmin}
+            disabled={exitingAdminView}
+            className="mt-3 flex w-full items-center gap-3 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2.5 text-left text-sm font-medium text-indigo-800 transition hover:bg-indigo-100 disabled:opacity-60"
           >
-            <Shield className="h-4 w-4" />
-            <span>Super Admin Console</span>
-          </Link>
+            <Shield className="h-4 w-4 shrink-0" />
+            <span>{exitingAdminView ? "Returning..." : "Back to Admin"}</span>
+          </button>
         )}
       </nav>
 
@@ -192,6 +209,27 @@ export function DashboardShell({
 
       {/* Main area */}
       <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
+        {user.role === "super_admin" && (
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-indigo-600 px-4 py-2 text-xs text-white sm:px-6">
+            <div className="flex items-center gap-2 font-medium">
+              <Shield className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                Super Admin view — managing{" "}
+                <strong>{user.clinicName || "this clinic"}</strong>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleBackToAdmin}
+              disabled={exitingAdminView}
+              className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1 font-semibold text-white transition hover:bg-white/25 disabled:opacity-60"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              {exitingAdminView ? "Returning..." : "Back to Admin"}
+            </button>
+          </div>
+        )}
+
         {/* Top bar */}
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6">
           <div className="flex items-center gap-3">

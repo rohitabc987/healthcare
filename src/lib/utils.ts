@@ -66,16 +66,66 @@ export function isWithin24Hours(isoTimestamp?: string | null): boolean {
   return Date.now() - ts <= 24 * 60 * 60 * 1000;
 }
 
+const CITY_CODE_MAP: Record<string, string> = {
+  kanpur: "KNP",
+  varanasi: "VNS",
+  azamgarh: "AZM",
+  lucknow: "LKO",
+  prayagraj: "PRY",
+  allahabad: "PRY",
+  noida: "NOI",
+  "greater noida": "GND",
+  delhi: "DEL",
+  "new delhi": "DEL",
+  mumbai: "MUM",
+  bengaluru: "BLR",
+  indore: "IDR",
+};
+
+const CLINIC_NAME_STOP_WORDS = new Set([
+  "THE",
+  "DR",
+  "DOCTOR",
+  "SRI",
+  "SHRI",
+  "SHREE",
+  "NEW",
+  "CLINIC",
+  "HOSPITAL",
+  "NURSING",
+  "HOME",
+  "CARE",
+  "CENTRE",
+  "CENTER",
+  "POLYCLINIC",
+  "HEALTHCARE",
+  "HEALTH",
+  "MEDICAL",
+  "MULTISPECIALITY",
+  "MULTISPECIALTY",
+  "DIAGNOSTICS",
+  "AND",
+]);
+
 export function generateClinicCode(name: string, city: string): string {
-  const cleanName = name
+  const normalizedCity = city.trim().toLowerCase().replace(/\s+/g, " ");
+  const mappedCity = CITY_CODE_MAP[normalizedCity];
+  const fallbackCity = normalizedCity
     .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, "_")
-    .replace(/^_|_$/g, "")
-    .slice(0, 10);
-  const cleanCity = city
+    .replace(/[^A-Z]/g, "")
+    .slice(0, 3)
+    .padEnd(3, "X");
+  const cleanCity = mappedCity || fallbackCity;
+
+  const words = name
     .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, "")
-    .slice(0, 3);
+    .replace(/[^A-Z0-9\s]+/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+
+  const meaningful = words.filter((w) => !CLINIC_NAME_STOP_WORDS.has(w));
+  const chosen = (meaningful.length > 0 ? meaningful : words).join("");
+  const cleanName = (chosen || "CLN").slice(0, 8);
   const rand = Math.floor(100 + Math.random() * 900);
   return `${cleanCity}_${cleanName}_${rand}`;
 }

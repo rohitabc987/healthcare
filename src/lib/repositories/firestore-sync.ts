@@ -4,6 +4,11 @@ import {
   invalidateAdminCache,
   invalidateClinicCache,
 } from "@/lib/cache/server-cache";
+import {
+  applyCounterDeltasToBatch,
+  createCounterAccumulator,
+  recordCounterDiff,
+} from "./counters";
 import type { DatabaseState } from "./interfaces";
 import { getDemoStore } from "./demo-store";
 
@@ -43,15 +48,20 @@ const ALL_COLLECTIONS: CollectionKey[] = [
   "contact_inquiries",
 ];
 
-/** Recursively strips `undefined` values because Firestore rejects them. */
-function stripUndefined<T>(value: T): T {
+/**
+ * Recursively strips `undefined` (Firestore rejects them) and omits `is_demo`
+ * when serializing to production Cloud Firestore so live docs stay clean.
+ */
+function stripUndefined<T>(value: T, omitDemoFlag = false): T {
   if (value === null || typeof value !== "object") return value;
-  if (Array.isArray(value)) return value.map(stripUndefined) as unknown as T;
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefined(item, omitDemoFlag)) as unknown as T;
+  }
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    if (v !== undefined) {
-      out[k] = stripUndefined(v);
-    }
+    if (v === undefined) continue;
+    if (omitDemoFlag && k === "is_demo") continue;
+    out[k] = stripUndefined(v, omitDemoFlag);
   }
   return out as T;
 }
@@ -94,7 +104,7 @@ export async function hydratePilotDb(
       }));
       const colSnap = new Map<string, string>();
       for (const row of rows) {
-        colSnap.set(String(row.id), JSON.stringify(stripUndefined(row)));
+        colSnap.set(String(row.id), JSON.stringify(stripUndefined(row, true)));
       }
       snapshots.set(col, colSnap);
       (state as unknown as Record<string, unknown[]>)[col] = rows;
@@ -121,6 +131,7 @@ export async function flushPilotDb(
   let totalWrites = 0;
   const dirtyClinicIds = new Set<string>();
   let touchedGlobal = false;
+  const counterDeltas = createCounterAccumulator();
 
   const markDirty = (col: CollectionKey, docData: Record<string, unknown> | undefined) => {
     if (
@@ -159,12 +170,27 @@ export async function flushPilotDb(
 
     for (const rawRow of currentRows) {
       if (!rawRow?.id) continue;
-      const clean = stripUndefined(rawRow);
+      const clean = stripUndefined(rawRow, true);
       const id = String(clean.id);
       const serialized = JSON.stringify(clean);
       next.set(id, serialized);
 
       if (prev.get(id) !== serialized) {
+        let prevDoc: Record<string, unknown> | null = null;
+        const prevJson = prev.get(id);
+        if (prevJson) {
+          try {
+            prevDoc = JSON.parse(prevJson) as Record<string, unknown>;
+          } catch {
+            prevDoc = null;
+          }
+        }
+        recordCounterDiff(
+          counterDeltas,
+          col,
+          prevDoc,
+          clean as unknown as Record<string, unknown>
+        );
         batch.set(fsDb.collection(col).doc(id), clean, { merge: false });
         markDirty(col, clean as unknown as Record<string, unknown>);
         opCount += 1;
@@ -175,15 +201,18 @@ export async function flushPilotDb(
 
     for (const oldId of prev.keys()) {
       if (!next.has(oldId)) {
-        batch.delete(fsDb.collection(col).doc(oldId));
+        let prevDoc: Record<string, unknown> | null = null;
         const prevJson = prev.get(oldId);
         if (prevJson) {
           try {
-            markDirty(col, JSON.parse(prevJson) as Record<string, unknown>);
+            prevDoc = JSON.parse(prevJson) as Record<string, unknown>;
           } catch {
             touchedGlobal = true;
           }
         }
+        recordCounterDiff(counterDeltas, col, prevDoc, null);
+        batch.delete(fsDb.collection(col).doc(oldId));
+        if (prevDoc) markDirty(col, prevDoc);
         opCount += 1;
         totalWrites += 1;
         await commitIfFull(false);
@@ -193,6 +222,8 @@ export async function flushPilotDb(
     snapshots.set(col, next);
   }
 
+  const counterOps = applyCounterDeltasToBatch(fsDb, batch, counterDeltas);
+  opCount += counterOps;
   await commitIfFull(true);
 
   // Automatically invalidate ONLY the affected clinic/admin caches when writes occurred!
@@ -206,6 +237,45 @@ export async function flushPilotDb(
   }
 
   return totalWrites;
+}
+
+/**
+ * Replaces a single collection's in-memory slice AND snapshot with an exact
+ * targeted subset fetched via indexed Firestore queries.
+ * Because `flushPilotDb()` only deletes IDs present in the snapshot, unloaded
+ * documents in Firestore are NEVER modified or deleted.
+ */
+export function setScopedCollection(
+  col: CollectionKey,
+  rows: Array<Record<string, unknown>>
+): void {
+  if (getServerConfig().appMode !== "production") return;
+  const state = getDemoStore();
+  const snapshots = getSnapshots();
+  const colSnap = new Map<string, string>();
+  const deduped = new Map<string, Record<string, unknown>>();
+
+  for (const row of rows) {
+    const id = row?.id ? String(row.id) : "";
+    if (!id) continue;
+    const clean = stripUndefined({ ...row, id }, true);
+    deduped.set(id, clean);
+    colSnap.set(id, JSON.stringify(clean));
+  }
+
+  snapshots.set(col, colSnap);
+  (state as unknown as Record<string, unknown[]>)[col] = Array.from(deduped.values());
+}
+
+/**
+ * Splits an array into chunks of <= 30 items (Firestore `in` query limit).
+ */
+export function chunkForInQuery<T>(items: T[], size = 30): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    out.push(items.slice(i, i + size));
+  }
+  return out;
 }
 
 /**

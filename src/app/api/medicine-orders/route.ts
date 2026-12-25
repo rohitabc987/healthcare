@@ -111,7 +111,7 @@ export async function POST(request: Request) {
       notes: `${parsed.data.prescriptionReference.trim()}${
         parsed.data.notes ? ` — ${parsed.data.notes.trim()}` : ""
       }`,
-      is_demo: clinic.is_demo,
+      is_demo: Boolean(clinic.is_demo),
       created_at: nowIso,
       updated_at: nowIso,
     };

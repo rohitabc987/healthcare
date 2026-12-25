@@ -47,6 +47,8 @@ export interface ClinicRecord {
   id: string;
   clinic_code: string;
   name: string;
+  /** Optional tenant shape: single clinic vs. multi-doctor hospital/polyclinic. */
+  organization_type?: "clinic" | "hospital";
   city: string;
   state: string;
   address: string;
@@ -55,10 +57,11 @@ export interface ClinicRecord {
   specialization: string;
   status: ClinicStatus;
   whatsapp_phone_number_id: string | null;
-  reminder_hours_before: number;
-  slot_duration_minutes: number;
-  allow_overlapping_appointments: boolean;
-  is_demo: boolean;
+  /** Optional pilot defaults (code defaults to 24h, 15m, false when omitted). */
+  reminder_hours_before?: number;
+  slot_duration_minutes?: number;
+  allow_overlapping_appointments?: boolean;
+  is_demo?: boolean;
   created_at: string;
   updated_at: string;
 }

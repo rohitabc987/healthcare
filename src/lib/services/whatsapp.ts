@@ -116,9 +116,12 @@ function findOrCreatePatientForClinic(params: {
   // Create a distinct patient identity scoped to this clinic relationship
   const nowIso = new Date().toISOString();
   const patientId = generateShortId(8);
-  const count = db.clinic_patients.filter((cp) => cp.clinic_id === params.clinic.id).length + 1;
   const prefix = params.clinic.clinic_code.slice(0, 3).toUpperCase();
-  const clinicPatientCode = `${prefix}-${String(count).padStart(4, "0")}`;
+  const clinicPatientCode = params.isDemo
+    ? `${prefix}-${String(
+        db.clinic_patients.filter((cp) => cp.clinic_id === params.clinic.id).length + 1
+      ).padStart(4, "0")}`
+    : `${prefix}-${patientId.slice(0, 4)}`;
   const fullName = params.profileName?.trim() || `WhatsApp Patient (${maskPhone(phone)})`;
   const healthId = `NVG-${patientId.slice(0, 4)}-${patientId.slice(4)}`;
   const searchTokens = buildPatientSearchTokens({

@@ -123,7 +123,7 @@ export async function POST(request: Request) {
       report_file_path: null,
       clinical_authorization_confirmed: parsed.data.clinicalAuthorizationConfirmed,
       notes: parsed.data.notes?.trim() || null,
-      is_demo: clinic.is_demo,
+      is_demo: Boolean(clinic.is_demo),
       created_at: nowIso,
       updated_at: nowIso,
     };

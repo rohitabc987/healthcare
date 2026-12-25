@@ -42,9 +42,9 @@ export default function SettingsPage() {
             address: s.clinic.address,
             phone: s.clinic.phone,
             specialization: s.clinic.specialization,
-            reminder_hours_before: s.clinic.reminder_hours_before,
-            slot_duration_minutes: s.clinic.slot_duration_minutes,
-            allow_overlapping_appointments: s.clinic.allow_overlapping_appointments,
+            reminder_hours_before: s.clinic.reminder_hours_before ?? 24,
+            slot_duration_minutes: s.clinic.slot_duration_minutes ?? 15,
+            allow_overlapping_appointments: Boolean(s.clinic.allow_overlapping_appointments),
             whatsapp_phone_number_id: s.clinic.whatsapp_phone_number_id || "",
           });
         }

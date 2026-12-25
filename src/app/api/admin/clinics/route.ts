@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { generateId, generateShortId } from "@/lib/auth/crypto";
 import { assertRole, handleApiError, requireSession } from "@/lib/auth/guards";
-import { getServerConfig, isDemoMode } from "@/lib/env";
+import { getServerConfig } from "@/lib/env";
 import {
   commitStore,
   flushPilotDb,
@@ -15,22 +15,23 @@ import { buildUserSearchTokens } from "@/lib/services/patient-identity";
 import { generateClinicCode, normalizePhone } from "@/lib/utils";
 
 const onboardSchema = z.object({
-  clinicName: z.string().min(3).max(120),
-  city: z.string().min(2).max(60),
-  state: z.string().min(2).max(60).default("Uttar Pradesh"),
-  address: z.string().min(5).max(240),
-  phone: z.string().min(10).max(20),
-  specialization: z.string().min(2).max(100).default("General Medicine"),
-  ownerName: z.string().min(2).max(100),
-  email: z.string().email().optional().or(z.literal("")),
-  consultationFeeInr: z.number().int().min(0).max(50000).default(500),
-  registrationNumber: z.string().max(60).optional(),
+  clinicName: z.string().trim().min(2, "Clinic name must be at least 2 characters.").max(120),
+  organizationType: z.enum(["clinic", "hospital"]).default("clinic"),
+  city: z.string().trim().min(2, "City must be at least 2 characters.").max(60),
+  state: z.string().trim().min(2, "State must be at least 2 characters.").max(60).default("Uttar Pradesh"),
+  address: z.string().trim().min(3, "Address must be at least 3 characters.").max(240),
+  phone: z.string().trim().min(10, "Enter a valid 10-digit mobile number.").max(20),
+  specialization: z.string().trim().max(100).optional().default(""),
+  ownerName: z.string().trim().max(100).optional().default(""),
+  email: z.string().trim().email("Enter a valid email address.").optional().or(z.literal("")),
+  registrationNumber: z.string().trim().max(60).optional().default(""),
   inquiryId: z.string().optional(),
 });
 
 /**
  * POST /api/admin/clinics
- * Super Admin ONLY endpoint to onboard a new clinic and its lead doctor/owner.
+ * Super Admin ONLY endpoint to onboard a new clinic (or hospital) and its
+ * primary login account. Doctor details are optional and can be added later.
  * Public self-serve signup is intentionally disabled during the pilot.
  */
 export async function POST(request: Request) {
@@ -47,9 +48,10 @@ export async function POST(request: Request) {
 
     const parsed = onboardSchema.safeParse(body);
     if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0];
       return NextResponse.json(
         {
-          error: "Please check all required clinic and owner fields.",
+          error: firstIssue?.message || "Please check all required clinic fields.",
           details: parsed.error.flatten().fieldErrors,
         },
         { status: 400 }
@@ -69,9 +71,12 @@ export async function POST(request: Request) {
     ]);
     const db = getStore();
     const cfg = getServerConfig();
-    const demoFlag = isDemoMode();
     const normalizedPhone = normalizePhone(parsed.data.phone);
     const email = parsed.data.email?.trim().toLowerCase() || "";
+    const clinicName = parsed.data.clinicName.trim();
+    const ownerName = parsed.data.ownerName?.trim() || "";
+    const specialization = parsed.data.specialization?.trim() || "General Medicine";
+    const accountFullName = ownerName || clinicName;
 
     if (
       db.users.some((u) => u.phone && normalizePhone(u.phone) === normalizedPhone)
@@ -86,48 +91,47 @@ export async function POST(request: Request) {
     }
 
     const nowIso = new Date().toISOString();
-    const clinicId = generateId();
+    const clinicId = generateShortId(8);
     const ownerUserId = generateShortId(8);
-    const doctorId = generateId();
+    const doctorId = ownerName ? generateShortId(8) : null;
 
-    let clinicCode = generateClinicCode(parsed.data.clinicName, parsed.data.city);
+    let clinicCode = generateClinicCode(clinicName, parsed.data.city);
     while (db.clinics.some((c) => c.clinic_code === clinicCode)) {
-      clinicCode = generateClinicCode(parsed.data.clinicName, parsed.data.city);
+      clinicCode = generateClinicCode(clinicName, parsed.data.city);
     }
 
     const clinic = {
       id: clinicId,
       clinic_code: clinicCode,
-      name: parsed.data.clinicName.trim(),
+      name: clinicName,
+      organization_type: parsed.data.organizationType,
       city: parsed.data.city.trim(),
       state: parsed.data.state.trim(),
       address: parsed.data.address.trim(),
       phone: normalizedPhone,
       email,
-      specialization: parsed.data.specialization.trim(),
+      specialization,
       status: "active" as const,
       whatsapp_phone_number_id: null,
-      reminder_hours_before: 24,
-      slot_duration_minutes: 15,
-      allow_overlapping_appointments: false,
-      is_demo: demoFlag,
       created_at: nowIso,
       updated_at: nowIso,
     };
 
-    const doctor = {
-      id: doctorId,
-      clinic_id: clinicId,
-      user_id: ownerUserId,
-      full_name: parsed.data.ownerName.trim(),
-      registration_number: parsed.data.registrationNumber?.trim() || null,
-      specialization: parsed.data.specialization.trim(),
-      qualification: null,
-      consultation_fee_inr: parsed.data.consultationFeeInr,
-      is_active: true,
-      created_at: nowIso,
-      updated_at: nowIso,
-    };
+    const doctor = doctorId
+      ? {
+          id: doctorId,
+          clinic_id: clinicId,
+          user_id: ownerUserId,
+          full_name: ownerName,
+          registration_number: parsed.data.registrationNumber?.trim() || null,
+          specialization,
+          qualification: null,
+          consultation_fee_inr: 0,
+          is_active: true,
+          created_at: nowIso,
+          updated_at: nowIso,
+        }
+      : null;
 
     if (cfg.appMode === "production") {
       try {
@@ -144,14 +148,14 @@ export async function POST(request: Request) {
     db.users.push({
       id: ownerUserId,
       email,
-      full_name: parsed.data.ownerName.trim(),
+      full_name: accountFullName,
       phone: normalizedPhone,
       role: "clinic_owner",
       clinic_id: clinicId,
-      doctor_id: doctorId,
+      ...(doctorId ? { doctor_id: doctorId } : {}),
       search_tokens: buildUserSearchTokens({
         userId: ownerUserId,
-        fullName: parsed.data.ownerName.trim(),
+        fullName: accountFullName,
         phone: normalizedPhone,
         email,
       }),
@@ -172,12 +176,14 @@ export async function POST(request: Request) {
       clinic_id: clinicId,
       user_id: ownerUserId,
       staff_role: "clinic_owner",
-      title: "Clinic Owner",
+      title: parsed.data.organizationType === "hospital" ? "Hospital Admin" : "Clinic Admin",
       is_active: true,
       created_at: nowIso,
       updated_at: nowIso,
     });
-    db.doctors.push(doctor);
+    if (doctor) {
+      db.doctors.push(doctor);
+    }
 
     const starterPlan = db.subscription_plans.find((p) => p.code === "starter");
     if (starterPlan) {
@@ -205,8 +211,10 @@ export async function POST(request: Request) {
       entityId: clinicId,
       metadata: {
         clinicCode,
+        organizationType: parsed.data.organizationType,
         city: clinic.city,
         ownerPhone: normalizedPhone,
+        doctorCreated: Boolean(doctor),
         inquiryId: parsed.data.inquiryId ?? null,
       },
     });
@@ -217,7 +225,7 @@ export async function POST(request: Request) {
       "users",
       "user_roles",
       "clinic_staff",
-      "doctors",
+      ...(doctor ? (["doctors"] as const) : []),
       "clinic_subscriptions",
       "contact_inquiries",
       "audit_logs",

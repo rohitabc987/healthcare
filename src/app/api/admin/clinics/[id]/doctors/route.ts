@@ -13,7 +13,7 @@ const schema = z.object({
   phone: z.string().min(10).max(20),
   registrationNumber: z.string().max(60).optional(),
   qualification: z.string().max(120).optional(),
-  consultationFeeInr: z.number().int().min(0).max(50000).default(500),
+  consultationFeeInr: z.number().int().min(0).max(50000).optional().default(0),
 });
 
 /**
@@ -51,7 +51,7 @@ export async function POST(
 
     const nowIso = new Date().toISOString();
     const userId = generateShortId(8);
-    const doctorId = generateId();
+    const doctorId = generateShortId(8);
 
     const doctor = {
       id: doctorId,

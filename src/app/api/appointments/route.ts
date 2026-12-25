@@ -139,7 +139,7 @@ export async function POST(request: Request) {
       notes: parsed.data.notes?.trim() || null,
       cancellation_reason: null,
       created_by: session.userId,
-      is_demo: clinic.is_demo,
+      is_demo: Boolean(clinic.is_demo),
       created_at: nowIso,
       updated_at: nowIso,
     };

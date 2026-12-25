@@ -40,6 +40,51 @@ export const APP_BRAND = {
   consentVersion: "1.0-draft",
 } as const;
 
+export const INDIA_PILOT_CITIES = [
+  "Azamgarh",
+  "Kanpur",
+  "Varanasi",
+  "Lucknow",
+  "Prayagraj",
+  "Noida",
+  "Delhi",
+  "Mumbai",
+  "Bengaluru",
+  "Indore",
+] as const;
+
+export const INDIA_PILOT_STATES = [
+  "Uttar Pradesh",
+  "Bihar",
+  "Madhya Pradesh",
+  "Maharashtra",
+  "Karnataka",
+  "Delhi",
+] as const;
+
+export const CITY_DEFAULT_STATE: Record<string, string> = {
+  Azamgarh: "Uttar Pradesh",
+  Kanpur: "Uttar Pradesh",
+  Varanasi: "Uttar Pradesh",
+  Lucknow: "Uttar Pradesh",
+  Prayagraj: "Uttar Pradesh",
+  Noida: "Uttar Pradesh",
+  "Greater Noida": "Uttar Pradesh",
+  Delhi: "Delhi",
+  Mumbai: "Maharashtra",
+  Bengaluru: "Karnataka",
+  Indore: "Madhya Pradesh",
+};
+
+export const COMMON_SPECIALIZATIONS = [
+  "General Medicine",
+  "Pediatrics",
+  "Gynecology & Obstetrics",
+  "Orthopedics",
+  "Dental",
+  "Dermatology",
+] as const;
+
 export const DEMO_MODE_LABEL = "DEMO MODE";
 export const DEMO_BADGE_TEXT = "DEMO";
 

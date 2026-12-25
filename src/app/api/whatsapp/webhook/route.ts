@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { safeEqualString, verifyMetaWebhookSignature } from "@/lib/auth/crypto";
 import { getServerConfig } from "@/lib/env";
+import { getFirebaseAdminDb } from "@/lib/firebase/admin";
 import { flushPilotDb, hydratePilotDb } from "@/lib/repositories";
+import { chunkForInQuery, setScopedCollection } from "@/lib/repositories/firestore-sync";
+import { normalizePhone } from "@/lib/utils";
 import {
   processInboundWhatsAppMessage,
   processStatusUpdate,
@@ -122,7 +125,122 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
 
-  await hydratePilotDb([...WEBHOOK_COLLECTIONS]);
+  const eventKeys: string[] = [];
+  const statusWaMessageIds: string[] = [];
+  const senderPhones: string[] = [];
+  let hasInboundMessages = false;
+
+  for (const entry of payload.entry ?? []) {
+    for (const change of entry.changes ?? []) {
+      const val = change.value;
+      if (!val) continue;
+      for (const m of val.messages ?? []) {
+        if (!m.id || !m.from) continue;
+        hasInboundMessages = true;
+        eventKeys.push(`msg:${m.id}`);
+        senderPhones.push(normalizePhone(m.from));
+      }
+      for (const st of val.statuses ?? []) {
+        if (!st.id || !st.status) continue;
+        if (!["sent", "delivered", "read", "failed"].includes(st.status)) continue;
+        eventKeys.push(`status:${st.id}:${st.status}`);
+        statusWaMessageIds.push(st.id);
+      }
+    }
+  }
+
+  let flushCollections: Array<(typeof WEBHOOK_COLLECTIONS)[number]> = [...WEBHOOK_COLLECTIONS];
+
+  if (cfg.appMode === "production") {
+    const fsDb = getFirebaseAdminDb();
+
+    // Load ONLY deduplication records matching incoming event keys
+    const webhookEventRows: Array<Record<string, unknown>> = [];
+    for (const chunk of chunkForInQuery([...new Set(eventKeys)])) {
+      const snap = await fsDb.collection("webhook_events").where("event_key", "in", chunk).get();
+      for (const d of snap.docs) webhookEventRows.push({ ...d.data(), id: d.id });
+    }
+    setScopedCollection("webhook_events", webhookEventRows);
+
+    if (!hasInboundMessages) {
+      // Fast status-only path (sent / delivered / read): ~2 reads total!
+      const msgRows: Array<Record<string, unknown>> = [];
+      for (const chunk of chunkForInQuery([...new Set(statusWaMessageIds)])) {
+        const snap = await fsDb.collection("messages").where("wa_message_id", "in", chunk).get();
+        for (const d of snap.docs) msgRows.push({ ...d.data(), id: d.id });
+      }
+      setScopedCollection("messages", msgRows);
+      flushCollections = ["webhook_events", "messages"];
+    } else {
+      // Inbound message path: load ONLY active clinics + this sender's records!
+      const uniquePhones = [...new Set(senderPhones)];
+      const [activeClinicsSnap] = await Promise.all([
+        fsDb.collection("clinics").where("status", "==", "active").get(),
+      ]);
+      const activeClinics = activeClinicsSnap.docs.map((d) => ({ ...d.data(), id: d.id }));
+      const activeClinicIds = activeClinics.map((c) => String(c.id));
+
+      const patientRows: Array<Record<string, unknown>> = [];
+      for (const chunk of chunkForInQuery(uniquePhones)) {
+        const snap = await fsDb.collection("patients").where("phone", "in", chunk).get();
+        for (const d of snap.docs) patientRows.push({ ...d.data(), id: d.id });
+      }
+      const patientIds = patientRows.map((p) => String(p.id));
+
+      const loadByPatientIds = async (colName: string) => {
+        const rows: Array<Record<string, unknown>> = [];
+        for (const chunk of chunkForInQuery(patientIds)) {
+          const snap = await fsDb.collection(colName).where("patient_id", "in", chunk).get();
+          for (const d of snap.docs) rows.push({ ...d.data(), id: d.id });
+        }
+        return rows;
+      };
+
+      const statusMsgRows: Array<Record<string, unknown>> = [];
+      for (const chunk of chunkForInQuery([...new Set(statusWaMessageIds)])) {
+        const snap = await fsDb.collection("messages").where("wa_message_id", "in", chunk).get();
+        for (const d of snap.docs) statusMsgRows.push({ ...d.data(), id: d.id });
+      }
+
+      const [
+        linkRows,
+        consentRows,
+        convRows,
+        apptRows,
+        followupRows,
+        callbackRows,
+      ] = await Promise.all([
+        loadByPatientIds("clinic_patients"),
+        loadByPatientIds("patient_consents"),
+        loadByPatientIds("conversations"),
+        loadByPatientIds("appointments"),
+        loadByPatientIds("followups"),
+        loadByPatientIds("callback_requests"),
+      ]);
+
+      const doctorRows: Array<Record<string, unknown>> = [];
+      for (const chunk of chunkForInQuery(activeClinicIds)) {
+        const snap = await fsDb.collection("doctors").where("clinic_id", "in", chunk).get();
+        for (const d of snap.docs) doctorRows.push({ ...d.data(), id: d.id });
+      }
+
+      setScopedCollection("clinics", activeClinics);
+      setScopedCollection("doctors", doctorRows);
+      setScopedCollection("patients", patientRows);
+      setScopedCollection("clinic_patients", linkRows);
+      setScopedCollection("patient_consents", consentRows);
+      setScopedCollection("conversations", convRows);
+      setScopedCollection("messages", statusMsgRows);
+      setScopedCollection("appointments", apptRows);
+      setScopedCollection("followups", followupRows);
+      setScopedCollection("callback_requests", callbackRows);
+      setScopedCollection("patient_portal_tokens", []);
+      setScopedCollection("notifications", []);
+      setScopedCollection("audit_logs", []);
+    }
+  } else {
+    await hydratePilotDb([...WEBHOOK_COLLECTIONS]);
+  }
   const results: Array<Record<string, unknown>> = [];
 
   for (const entry of payload.entry ?? []) {
@@ -188,7 +306,7 @@ export async function POST(request: Request) {
     }
   }
 
-  await flushPilotDb([...WEBHOOK_COLLECTIONS]);
+  await flushPilotDb(flushCollections);
   // Always return 200 promptly once accepted & processed idempotently
   return NextResponse.json({ received: true, results }, { status: 200 });
 }

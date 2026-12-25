@@ -8,8 +8,11 @@ import {
   requireSession,
 } from "@/lib/auth/guards";
 import { APP_BRAND } from "@/lib/constants";
+import { getServerConfig } from "@/lib/env";
+import { getFirebaseAdminDb } from "@/lib/firebase/admin";
 import { getCachedClinicPatients } from "@/lib/cache/server-loaders";
 import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
+import { chunkForInQuery, setScopedCollection } from "@/lib/repositories/firestore-sync";
 import { recordAuditLog } from "@/lib/services/audit";
 import { scheduleFollowupWithReminder } from "@/lib/services/operations";
 import {
@@ -72,25 +75,77 @@ export async function POST(request: Request) {
       );
     }
 
-    await hydratePilotDb([
-      "clinics",
-      "doctors",
-      "patients",
-      "clinic_patients",
-      "patient_consents",
-      "appointments",
-      "followups",
-      "followup_reminders",
-      "conversations",
-      "messages",
-    ]);
+    const phone = normalizePhone(parsed.data.phone);
+    let nextSeq = 1;
+
+    if (getServerConfig().appMode === "production") {
+      // Targeted indexed reads ONLY (~3–5 reads total instead of full-collection scans!)
+      const fsDb = getFirebaseAdminDb();
+      const [clinicDoc, doctorsSnap, matchingPatientsSnap, statsDoc] = await Promise.all([
+        fsDb.collection("clinics").doc(clinicId).get(),
+        fsDb.collection("doctors").where("clinic_id", "==", clinicId).get(),
+        fsDb.collection("patients").where("phone", "==", phone).get(),
+        fsDb.collection("platform_stats").doc(`clinic_${clinicId}`).get(),
+      ]);
+
+      const matchedPatients = matchingPatientsSnap.docs.map((d) => ({
+        ...d.data(),
+        id: d.id,
+      }));
+      const matchedPatientIds = matchedPatients.map((p) => String(p.id));
+
+      const linkRows: Array<Record<string, unknown>> = [];
+      for (const chunk of chunkForInQuery(matchedPatientIds)) {
+        const snap = await fsDb
+          .collection("clinic_patients")
+          .where("clinic_id", "==", clinicId)
+          .where("patient_id", "in", chunk)
+          .get();
+        for (const d of snap.docs) {
+          linkRows.push({ ...d.data(), id: d.id });
+        }
+      }
+
+      setScopedCollection(
+        "clinics",
+        clinicDoc.exists ? [{ ...clinicDoc.data(), id: clinicDoc.id }] : []
+      );
+      setScopedCollection(
+        "doctors",
+        doctorsSnap.docs.map((d) => ({ ...d.data(), id: d.id }))
+      );
+      setScopedCollection("patients", matchedPatients);
+      setScopedCollection("clinic_patients", linkRows);
+      setScopedCollection("patient_consents", []);
+      setScopedCollection("followups", []);
+      setScopedCollection("followup_reminders", []);
+      setScopedCollection("conversations", []);
+      setScopedCollection("messages", []);
+      setScopedCollection("audit_logs", []);
+
+      const statsCount = Number(statsDoc.data()?.patients ?? 0);
+      nextSeq = (Number.isFinite(statsCount) && statsCount >= 0 ? statsCount : 0) + 1;
+    } else {
+      await hydratePilotDb([
+        "clinics",
+        "doctors",
+        "patients",
+        "clinic_patients",
+        "patient_consents",
+        "appointments",
+        "followups",
+        "followup_reminders",
+        "conversations",
+        "messages",
+      ]);
+    }
+
     const db = getStore();
     const clinic = db.clinics.find((c) => c.id === clinicId);
     if (!clinic) {
       return NextResponse.json({ error: "Clinic not found." }, { status: 404 });
     }
 
-    const phone = normalizePhone(parsed.data.phone);
     // Check duplicate ONLY inside this clinic (never auto-merge across clinics)
     const duplicate = db.clinic_patients.find((cp) => {
       if (cp.clinic_id !== clinicId) return false;
@@ -106,9 +161,11 @@ export async function POST(request: Request) {
 
     const nowIso = new Date().toISOString();
     const patientId = generateShortId(8);
-    const count = db.clinic_patients.filter((cp) => cp.clinic_id === clinicId).length + 1;
+    if (getServerConfig().appMode !== "production") {
+      nextSeq = db.clinic_patients.filter((cp) => cp.clinic_id === clinicId).length + 1;
+    }
     const prefix = clinic.clinic_code.slice(0, 3).toUpperCase();
-    const clinicPatientCode = `${prefix}-${String(count).padStart(4, "0")}`;
+    const clinicPatientCode = `${prefix}-${String(nextSeq).padStart(4, "0")}`;
     const healthId = `NVG-${patientId.slice(0, 4)}-${patientId.slice(4)}`;
     const fullName = parsed.data.fullName.trim();
     const searchTokens = buildPatientSearchTokens({
@@ -133,7 +190,7 @@ export async function POST(request: Request) {
       clinic_ids: [clinicId],
       search_tokens: searchTokens,
       clinic_search_tokens: clinicSearchTokens,
-      is_demo: clinic.is_demo,
+      is_demo: Boolean(clinic.is_demo),
       created_at: nowIso,
       updated_at: nowIso,
     };

@@ -14,20 +14,16 @@ import {
 import {
   CalendarCheck,
   CalendarClock,
+  CheckCircle2,
   Clock,
-  FlaskConical,
-  MessageSquareWarning,
-  Pill,
   RefreshCw,
-  UserPlus,
   Users,
 } from "lucide-react";
 import { Badge, DemoBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
-import { APPOINTMENT_STATUS_META, PILOT_FEATURES, type AppointmentStatus } from "@/lib/constants";
+import { APPOINTMENT_STATUS_META, type AppointmentStatus } from "@/lib/constants";
 import { formatTime } from "@/lib/utils";
 
 interface OverviewData {
@@ -66,15 +62,14 @@ interface OverviewData {
 
 export default function ClinicOverviewPage() {
   const { showToast } = useToast();
-  const [days, setDays] = React.useState(30);
   const [data, setData] = React.useState<OverviewData | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [processing, setProcessing] = React.useState(false);
 
-  const load = React.useCallback(async (range: number) => {
+  const load = React.useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/clinic/overview?days=${range}`);
+      const res = await fetch("/api/clinic/overview?days=30");
       const json = await res.json();
       if (!res.ok) {
         showToast(json.error || "Failed to load dashboard.", "error");
@@ -87,8 +82,8 @@ export default function ClinicOverviewPage() {
   }, [showToast]);
 
   React.useEffect(() => {
-    load(days);
-  }, [days, load]);
+    load();
+  }, [load]);
 
   async function processReminders() {
     setProcessing(true);
@@ -103,7 +98,7 @@ export default function ClinicOverviewPage() {
         `Reminders processed: ${json.sentCount} sent, ${json.skippedNoConsent} skipped (no consent).`,
         "success"
       );
-      load(days);
+      load();
     } finally {
       setProcessing(false);
     }
@@ -111,96 +106,134 @@ export default function ClinicOverviewPage() {
 
   const metricCards = data
     ? [
-        { label: "Total Registered Patients", value: data.metrics.totalPatients, icon: Users, href: "/dashboard/patients" },
-        { label: "Follow-ups Due Today", value: data.metrics.followupsDueToday, icon: Clock, href: "/dashboard/followups", accent: data.metrics.followupsDueToday > 0 },
-        { label: "Upcoming Follow-ups", value: data.metrics.pendingFollowups, icon: CalendarClock, href: "/dashboard/followups" },
-        { label: "Overdue Follow-ups", value: data.metrics.overdueFollowups, icon: Clock, href: "/dashboard/followups", accent: data.metrics.overdueFollowups > 0 },
-        { label: "Pending Online Requests", value: data.metrics.pendingOnlineRequests, icon: MessageSquareWarning, href: "/dashboard/appointments", accent: data.metrics.pendingOnlineRequests > 0 },
-        { label: "Pending Physical Requests", value: data.metrics.pendingPhysicalRequests, icon: CalendarCheck, href: "/dashboard/appointments" },
-        { label: "Completed Appointments", value: data.metrics.completedAppointments, icon: CalendarCheck, href: "/dashboard/appointments" },
-        { label: "Pending Doctor Callbacks", value: data.metrics.pendingCallbacks, icon: UserPlus, href: "/dashboard/appointments" },
-        ...(PILOT_FEATURES.whatsappInbox
-          ? [{ label: "Unread WhatsApp Messages", value: data.metrics.unreadMessages, icon: MessageSquareWarning, href: "/dashboard/inbox", accent: data.metrics.unreadMessages > 0 }]
-          : []),
-        ...(PILOT_FEATURES.marketplaceModules
-          ? [
-              { label: "Pending Lab Bookings", value: data.metrics.pendingLabBookings, icon: FlaskConical, href: "/dashboard/labs" },
-              { label: "Pending Medicine Orders", value: data.metrics.pendingMedicineOrders, icon: Pill, href: "/dashboard/medicines" },
-            ]
-          : []),
+        {
+          label: "Total Patients",
+          value: data.metrics.totalPatients,
+          sub: "Registered",
+          icon: Users,
+          href: "/dashboard/patients",
+        },
+        {
+          label: "Follow-ups Today",
+          value: data.metrics.followupsDueToday,
+          sub: "Due today",
+          icon: Clock,
+          href: "/dashboard/followups",
+          accent: data.metrics.followupsDueToday > 0,
+        },
+        {
+          label: "Upcoming Follow-ups",
+          value: data.metrics.pendingFollowups,
+          sub: "Scheduled",
+          icon: CalendarClock,
+          href: "/dashboard/followups",
+        },
+        {
+          label: "Overdue Follow-ups",
+          value: data.metrics.overdueFollowups,
+          sub: "Needs action",
+          icon: Clock,
+          href: "/dashboard/followups",
+          accent: data.metrics.overdueFollowups > 0,
+        },
+        {
+          label: "Follow-ups Done",
+          value: data.metrics.completedFollowups,
+          sub: "Completed",
+          icon: CheckCircle2,
+          href: "/dashboard/followups",
+        },
+        {
+          label: "Appointments Done",
+          value: data.metrics.completedAppointments,
+          sub: `${data.metrics.todaysAppointments} today`,
+          icon: CalendarCheck,
+          href: "/dashboard/appointments",
+        },
       ]
     : [];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
               Clinic Overview
             </h1>
             {data?.appMode === "demo" && <DemoBadge />}
           </div>
-          <p className="text-sm text-slate-500">
-            Live database metrics for your clinic operations and patient follow-ups.
+          <p className="text-xs text-slate-500 sm:text-sm">
+            Patients, follow-ups, and appointments at a glance.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Select
-            className="h-9 w-36"
-            value={days}
-            onChange={(e) => setDays(Number(e.target.value))}
-            aria-label="Date range filter"
-          >
-            <option value={7}>Last 7 days</option>
-            <option value={14}>Last 14 days</option>
-            <option value={30}>Last 30 days</option>
-            <option value={90}>Last 90 days</option>
-          </Select>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={processing}
-            onClick={processReminders}
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${processing ? "animate-spin" : ""}`} />
-            Run Due Reminders{data?.metrics.dueReminders ? ` (${data.metrics.dueReminders})` : ""}
-          </Button>
-        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={processing}
+          onClick={processReminders}
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${processing ? "animate-spin" : ""}`} />
+          Run Due Reminders
+        </Button>
       </div>
 
       {loading && !data ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 9 }).map((_, i) => (
-            <div key={i} className="h-24 animate-pulse rounded-xl bg-slate-200/70" />
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="h-20 animate-pulse rounded-2xl bg-slate-200/70" />
           ))}
         </div>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
             {metricCards.map((m) => (
               <Link key={m.label} href={m.href}>
                 <Card
-                  className={`transition hover:border-sky-300 ${
+                  className={`h-full transition hover:border-sky-300 ${
                     m.accent ? "border-sky-300 bg-sky-50/40" : ""
                   }`}
                 >
-                  <CardContent className="flex items-center justify-between p-5">
-                    <div>
-                      <p className="text-xs font-medium text-slate-500">{m.label}</p>
-                      <p className="mt-1.5 text-2xl font-bold text-slate-900">
-                        {m.value}
+                  <CardContent className="p-3 sm:p-4">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <p className="text-[11px] font-medium text-slate-500">
+                        {m.label}
                       </p>
+                      <m.icon className="h-3.5 w-3.5 shrink-0 text-sky-600" />
                     </div>
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-sky-700">
-                      <m.icon className="h-5 w-5" />
-                    </div>
+                    <p className="mt-1 text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
+                      {m.value}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-slate-400">{m.sub}</p>
                   </CardContent>
                 </Card>
               </Link>
             ))}
           </div>
+
+          {data &&
+            (data.metrics.pendingPhysicalRequests > 0 ||
+              data.metrics.pendingCallbacks > 0) && (
+              <div className="flex flex-wrap gap-2">
+                {data.metrics.pendingPhysicalRequests > 0 && (
+                  <Link href="/dashboard/appointments">
+                    <Badge className="border-amber-200 bg-amber-50 px-3 py-1 text-xs text-amber-800 hover:bg-amber-100">
+                      {data.metrics.pendingPhysicalRequests} pending appointment{" "}
+                      {data.metrics.pendingPhysicalRequests === 1 ? "request" : "requests"}
+                    </Badge>
+                  </Link>
+                )}
+                {data.metrics.pendingCallbacks > 0 && (
+                  <Link href="/dashboard/appointments">
+                    <Badge className="border-blue-200 bg-blue-50 px-3 py-1 text-xs text-blue-800 hover:bg-blue-100">
+                      {data.metrics.pendingCallbacks} pending{" "}
+                      {data.metrics.pendingCallbacks === 1 ? "callback" : "callbacks"}
+                    </Badge>
+                  </Link>
+                )}
+              </div>
+            )}
 
           <div className="grid gap-6 lg:grid-cols-12">
             <Card className="lg:col-span-7">
