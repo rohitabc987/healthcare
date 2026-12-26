@@ -4,6 +4,7 @@ export const CACHE_TAGS = {
   clinic: (clinicId: string) => `clinic:${clinicId}`,
   adminOverview: () => "admin:overview",
   activeClinics: () => "pilot:active_clinics",
+  userPhone: (phone: string) => `user:phone:${phone}`,
 } as const;
 
 /**
@@ -26,6 +27,11 @@ export function invalidateClinicCache(clinicId: string): void {
 export function invalidateAdminCache(): void {
   safeRevalidateTag(CACHE_TAGS.adminOverview());
   safeRevalidateTag(CACHE_TAGS.activeClinics());
+}
+
+export function invalidateUserPhoneCache(phone: string): void {
+  if (!phone) return;
+  safeRevalidateTag(CACHE_TAGS.userPhone(phone));
 }
 
 /**

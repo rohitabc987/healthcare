@@ -46,7 +46,7 @@ export async function GET() {
 export async function PATCH(request: Request) {
   try {
     const session = await requireSession();
-    assertRole(session, ["clinic_owner", "super_admin"]);
+    assertRole(session, ["super_admin"]);
     const clinicId = requireClinicContext(session);
 
     const parsed = patchSchema.safeParse(await request.json());

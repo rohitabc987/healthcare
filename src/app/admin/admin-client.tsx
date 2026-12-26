@@ -29,6 +29,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/input";
+import { MobileBottomNav } from "@/components/ui/mobile-bottom-nav";
 import { useToast } from "@/components/ui/toast";
 import {
   APP_BRAND,
@@ -37,6 +38,8 @@ import {
   INDIA_PILOT_CITIES,
   INDIA_PILOT_STATES,
   PILOT_FEATURES,
+  ROLE_LABELS,
+  type UserRole,
 } from "@/lib/constants";
 import type {
   AdminAuditItem,
@@ -82,7 +85,7 @@ function Req() {
 
 function FieldError({ message }: { message?: string }) {
   if (!message) return null;
-  return <p className="mt-1 text-[11px] font-medium text-rose-600">{message}</p>;
+  return <p className="mt-1 text-xs font-medium text-rose-600">{message}</p>;
 }
 
 function errCls(message?: string): string {
@@ -138,7 +141,13 @@ function resolveCityState(rawCity: string): { citySelect: string; customCity: st
   return { citySelect: resolved.select, customCity: resolved.custom };
 }
 
-export function AdminClient({ initialData }: { initialData: AdminOverview }) {
+export function AdminClient({
+  initialData,
+  currentUser,
+}: {
+  initialData: AdminOverview;
+  currentUser: { fullName: string; role: UserRole };
+}) {
   const router = useRouter();
   const { showToast } = useToast();
   const [data, setData] = React.useState<AdminOverview>(initialData);
@@ -493,7 +502,7 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
           return;
         }
         showToast(
-          `Onboarded ${json.clinic.name}! QR Code: ${json.clinic.clinic_code}. OTP login enabled on +${json.ownerPhone}.`,
+          `Onboarded ${json.clinic.name}! QR Code: ${json.clinic.clinic_code}. Now add doctors from ⋮ → Add Doctor.`,
           "success"
         );
       }
@@ -663,7 +672,20 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:px-6">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2">
           <BrandLogo href="/admin" />
-          <div ref={menuRef} className="relative">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              aria-label="Refresh admin data"
+              title="Refresh"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 disabled:opacity-60 md:hidden"
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+              />
+            </button>
+            <div ref={menuRef} className="relative">
             <button
               type="button"
               onClick={() => setSidebarOpen((prev) => !prev)}
@@ -686,25 +708,11 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
                 <span className="absolute -top-1.5 right-3 h-3 w-3 rotate-45 border-l border-t border-slate-200 bg-white" />
 
                 <div className="relative rounded-t-xl border-b border-slate-100 bg-slate-50/80 px-4 py-3">
-                  <p className="text-sm font-semibold text-slate-900">
-                    {APP_BRAND.name}{" "}
-                    <span className="text-xs font-normal text-slate-500">
-                      · Super Admin
-                    </span>
+                  <p className="truncate text-sm font-semibold text-slate-900">
+                    {currentUser.fullName}
                   </p>
-                  <p className="mt-1 text-[11px] text-slate-500">
-                    Mode:{" "}
-                    <span className="font-medium capitalize text-slate-700">
-                      {data.appMode}
-                    </span>{" "}
-                    · WA:{" "}
-                    <span className="font-medium capitalize text-slate-700">
-                      {data.whatsappMode}
-                    </span>
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    {data.metrics.totalClinics} clinics ·{" "}
-                    {data.metrics.totalPatients} patients
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {ROLE_LABELS[currentUser.role] ?? currentUser.role}
                   </p>
                 </div>
 
@@ -752,17 +760,19 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
               </div>
             )}
           </div>
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-4 p-4 sm:space-y-6 sm:p-6">
+      <main className="mx-auto max-w-7xl space-y-4 p-4 pb-24 sm:space-y-6 sm:p-6 md:pb-6">
         {/* Compact KPI cards + 6th Onboard Clinic action card */}
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
           {[
             {
-              label: "Total Clinics",
-              value: data.metrics.totalClinics,
-              sub: "Onboarded",
+              label: "Total Doctors",
+              value: data.metrics.totalDoctors ?? 0,
+              sub: `${data.metrics.totalClinics} ${data.metrics.totalClinics === 1 ? "clinic" : "clinics"
+                }`,
             },
             {
               label: "Total Patients",
@@ -787,11 +797,11 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
           ].map((k) => (
             <Card key={k.label}>
               <CardContent className="flex h-full flex-col items-center justify-center p-3 text-center sm:p-4">
-                <p className="text-[11px] font-medium text-slate-500">{k.label}</p>
+                <p className="text-xs font-medium text-slate-500">{k.label}</p>
                 <p className="mt-0.5 text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
                   {k.value}
                 </p>
-                <p className="mt-0.5 text-[10px] text-slate-400">{k.sub}</p>
+                <p className="mt-0.5 text-xs text-slate-400">{k.sub}</p>
               </CardContent>
             </Card>
           ))}
@@ -810,8 +820,8 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
           </button>
         </div>
 
-        {/* Navigation tabs + Refresh icon (single row on mobile) */}
-        <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+        {/* Navigation tabs + Refresh icon (desktop/tablet; mobile uses bottom nav bar) */}
+        <div className="hidden items-center justify-between gap-2 md:flex">
           <div className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:gap-2">
             {tabs.map(([id, label]) => (
               <Button
@@ -842,20 +852,20 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
         </div>
 
         {tab === "clinics" && (
-          <Card className="overflow-hidden">
-            <CardHeader className="p-4 sm:p-6">
+          <Card className="overflow-hidden rounded-none border-0 bg-transparent shadow-none md:rounded-2xl md:border md:border-slate-200 md:bg-white md:shadow-sm">
+            <CardHeader className="px-0 pb-3 pt-1 md:p-6">
               <CardTitle className="text-base sm:text-lg">
-                Clinics & Hospitals ({APP_BRAND.name})
+                Clinics & Hospitals
               </CardTitle>
               <CardDescription className="text-xs sm:text-sm">
                 Manage onboarded clinics, hospitals, and daily activity.
               </CardDescription>
             </CardHeader>
 
-            {/* Mobile card list */}
-            <div className="divide-y divide-slate-100 border-t border-slate-100 md:hidden">
+            {/* Mobile flat list (no outer card/background) */}
+            <div className="divide-y divide-slate-200 border-y border-slate-200 md:hidden">
               {data.clinics.map((c) => (
-                <div key={c.id} className="p-4">
+                <div key={c.id} className="py-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -867,7 +877,7 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
                         >
                           {c.name}
                         </button>
-                        <Badge className="border-slate-200 bg-slate-50 px-1.5 py-0 text-[10px] font-medium text-slate-600">
+                        <Badge className="border-slate-200 bg-slate-50 px-1.5 py-0 text-[11px] font-medium text-slate-600">
                           {c.organization_type === "hospital" ? "Hospital" : "Clinic"}
                         </Badge>
                       </div>
@@ -877,7 +887,7 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
                           {c.clinic_code}
                         </span>
                       </p>
-                      <p className="mt-1.5 text-xs text-slate-600">
+                      <p className="mt-1 text-xs text-slate-600">
                         {c.patient_count} {c.patient_count === 1 ? "patient" : "patients"} ·{" "}
                         {c.followups_today ?? 0}{" "}
                         {(c.followups_today ?? 0) === 1 ? "follow-up" : "follow-ups"} today
@@ -886,7 +896,7 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
                     <button
                       type="button"
                       onClick={(e) => toggleClinicMenu(e, c)}
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-200/70"
                       aria-label={`Actions for ${c.name}`}
                     >
                       <MoreVertical className="h-4 w-4" />
@@ -895,7 +905,7 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
                 </div>
               ))}
               {data.clinics.length === 0 && (
-                <p className="p-6 text-center text-sm text-slate-500">
+                <p className="py-8 text-center text-sm text-slate-500">
                   No clinics onboarded yet. Tap Onboard Clinic to add your first one.
                 </p>
               )}
@@ -926,7 +936,7 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
                           >
                             {c.name}
                           </button>
-                          <Badge className="border-slate-200 bg-slate-50 px-1.5 py-0 text-[10px] font-medium text-slate-600">
+                          <Badge className="border-slate-200 bg-slate-50 px-1.5 py-0 text-[11px] font-medium text-slate-600">
                             {c.organization_type === "hospital" ? "Hospital" : "Clinic"}
                           </Badge>
                         </div>
@@ -971,21 +981,23 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
         )}
 
         {tab === "inquiries" && (
-          <Card className="overflow-hidden">
-            <CardHeader>
-              <CardTitle>Demo Enquiries</CardTitle>
-              <CardDescription>
+          <Card className="overflow-hidden rounded-none border-0 bg-transparent shadow-none md:rounded-2xl md:border md:border-slate-200 md:bg-white md:shadow-sm">
+            <CardHeader className="px-0 pb-3 pt-1 md:p-6">
+              <CardTitle className="text-base sm:text-lg">Demo Enquiries</CardTitle>
+              <CardDescription className="text-xs sm:text-sm">
                 Review incoming clinic demo requests and onboard approved clinics in one click.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3 p-4 sm:p-5">
+            <CardContent className="divide-y divide-slate-200 border-y border-slate-200 p-0 md:space-y-3 md:divide-y-0 md:border-y-0 md:p-5">
               {data.contactInquiries.length === 0 ? (
-                <p className="text-sm text-slate-500">No enquiries submitted yet.</p>
+                <p className="py-8 text-center text-sm text-slate-500 md:py-2 md:text-left">
+                  No enquiries submitted yet.
+                </p>
               ) : (
                 data.contactInquiries.map((ci) => (
                   <div
                     key={ci.id}
-                    className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 p-4 text-sm"
+                    className="flex flex-wrap items-start justify-between gap-3 py-3 text-sm md:gap-4 md:rounded-2xl md:border md:border-slate-200 md:p-4"
                   >
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1014,7 +1026,7 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
               )}
             </CardContent>
             {data.paging.inquiries.hasMore && (
-              <div className="border-t border-slate-100 p-3 text-center">
+              <div className="pt-3 text-center md:border-t md:border-slate-100 md:p-3">
                 <Button
                   size="sm"
                   variant="outline"
@@ -1029,8 +1041,42 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
         )}
 
         {tab === "users" && (
-          <Card className="overflow-hidden">
-            <div className="overflow-x-auto">
+          <Card className="overflow-hidden rounded-none border-0 bg-transparent shadow-none md:rounded-2xl md:border md:border-slate-200 md:bg-white md:shadow-sm">
+            {/* Mobile flat list */}
+            <div className="divide-y divide-slate-200 border-y border-slate-200 md:hidden">
+              {data.users.length === 0 ? (
+                <p className="py-8 text-center text-sm text-slate-500">No users found.</p>
+              ) : (
+                data.users.map((u) => (
+                  <div key={u.id} className="flex items-center justify-between gap-3 py-3">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="truncate text-sm font-semibold text-slate-900">
+                          {u.full_name}
+                        </span>
+                        <span className="text-xs capitalize text-slate-500">
+                          {u.role.replace("_", " ")}
+                        </span>
+                      </div>
+                      <p className="truncate text-xs text-slate-500">
+                        {u.phone ? `+${u.phone}` : u.email || "—"}
+                        {u.clinic_name ? ` · ${u.clinic_name}` : ""}
+                      </p>
+                    </div>
+                    <span
+                      title={u.is_active ? "Active" : "Inactive"}
+                      aria-label={u.is_active ? "Active" : "Inactive"}
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        u.is_active ? "bg-emerald-500" : "bg-slate-300"
+                      }`}
+                    />
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Desktop table */}
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
                   <tr>
@@ -1059,7 +1105,7 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
               </table>
             </div>
             {data.paging.users.hasMore && (
-              <div className="border-t border-slate-100 p-3 text-center">
+              <div className="pt-3 text-center md:border-t md:border-slate-100 md:p-3">
                 <Button
                   size="sm"
                   variant="outline"
@@ -1145,8 +1191,31 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
         )}
 
         {tab === "audit" && (
-          <Card className="overflow-hidden">
-            <div className="overflow-x-auto">
+          <Card className="overflow-hidden rounded-none border-0 bg-transparent shadow-none md:rounded-2xl md:border md:border-slate-200 md:bg-white md:shadow-sm">
+            {/* Mobile flat list */}
+            <div className="divide-y divide-slate-200 border-y border-slate-200 md:hidden">
+              {data.auditLogs.length === 0 ? (
+                <p className="py-8 text-center text-sm text-slate-500">No logs recorded yet.</p>
+              ) : (
+                data.auditLogs.map((l) => (
+                  <div key={l.id} className="space-y-0.5 py-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono font-medium text-blue-800">{l.action}</span>
+                      <span className="text-xs text-slate-400">
+                        {formatDateTime(l.created_at)}
+                      </span>
+                    </div>
+                    {l.details && <p className="text-slate-700">{l.details}</p>}
+                    <p className="text-xs text-slate-500">
+                      {l.actor_role || "system"} · {l.entity_type}
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {/* Desktop table */}
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-200 bg-slate-50 uppercase text-slate-500">
                   <tr>
@@ -1175,7 +1244,7 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
               </table>
             </div>
             {data.paging.audit.hasMore && (
-              <div className="border-t border-slate-100 p-3 text-center">
+              <div className="pt-3 text-center md:border-t md:border-slate-100 md:p-3">
                 <Button
                   size="sm"
                   variant="outline"
@@ -1189,6 +1258,43 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
           </Card>
         )}
       </main>
+
+      {/* Mobile bottom navigation bar (reuses shared component) */}
+      <MobileBottomNav
+        ariaLabel="Admin mobile navigation"
+        hiddenClass="md:hidden"
+        items={[
+          {
+            key: "clinics",
+            label: "Clinics",
+            icon: LayoutGrid,
+            active: tab === "clinics",
+            onClick: () => setTab("clinics"),
+          },
+          {
+            key: "inquiries",
+            label: "Enquiries",
+            icon: MessageSquare,
+            badge: data.metrics.newInquiries ?? 0,
+            active: tab === "inquiries",
+            onClick: () => setTab("inquiries"),
+          },
+          {
+            key: "users",
+            label: "Users",
+            icon: Users,
+            active: tab === "users",
+            onClick: () => setTab("users"),
+          },
+          {
+            key: "audit",
+            label: "Logs",
+            icon: ClipboardList,
+            active: tab === "audit",
+            onClick: () => setTab("audit"),
+          },
+        ]}
+      />
 
       {/* Reusable Onboard / Edit Clinic Modal */}
       {clinicModalOpen && (
@@ -1246,8 +1352,8 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
                     >
                       <Building2 className="h-4 w-4 shrink-0" />
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold sm:text-sm">Single Clinic</p>
-                        <p className="truncate text-[10px] text-slate-500">1–2 doctors</p>
+                        <p className="text-xs font-semibold sm:text-sm"> Clinic</p>
+                        <p className="truncate text-xs text-slate-500">1–2 doctors</p>
                       </div>
                     </button>
                     <button
@@ -1263,7 +1369,7 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
                       <Hospital className="h-4 w-4 shrink-0" />
                       <div className="min-w-0">
                         <p className="text-xs font-semibold sm:text-sm">Hospital</p>
-                        <p className="truncate text-[10px] text-slate-500">Multiple doctors</p>
+                        <p className="truncate text-xs text-slate-500">Multiple doctors</p>
                       </div>
                     </button>
                   </div>
@@ -1440,10 +1546,8 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
                       <p className="text-xs font-semibold text-slate-800">
                         Optional Details
                       </p>
-                      <p className="text-[11px] text-slate-500">
-                        {editingClinic
-                          ? "Email, specialization"
-                          : "Email, specialization, lead doctor & reg. no."}
+                      <p className="text-xs text-slate-500">
+                        Email, specialization
                       </p>
                     </div>
                     <ChevronDown
@@ -1516,36 +1620,6 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
                           />
                           <FieldError message={clinicErrors.specialization} />
                         </div>
-                      )}
-
-                      {!editingClinic && (
-                        <>
-                          <div>
-                            <Label htmlFor="adm-owner-name">Lead Doctor Name</Label>
-                            <Input
-                              id="adm-owner-name"
-                              placeholder="Dr. Full Name"
-                              value={clinicForm.ownerName}
-                              onChange={(e) =>
-                                setClinicForm({ ...clinicForm, ownerName: e.target.value })
-                              }
-                            />
-                          </div>
-                          <div>
-                            <Label htmlFor="adm-reg">Reg. No.</Label>
-                            <Input
-                              id="adm-reg"
-                              placeholder="Medical Council No."
-                              value={clinicForm.registrationNumber}
-                              onChange={(e) =>
-                                setClinicForm({
-                                  ...clinicForm,
-                                  registrationNumber: e.target.value,
-                                })
-                              }
-                            />
-                          </div>
-                        </>
                       )}
                     </div>
                   )}
@@ -1743,12 +1817,12 @@ export function AdminClient({ initialData }: { initialData: AdminOverview }) {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-1 flex items-center justify-between border-b border-slate-100 px-3 py-1.5">
-              <span className="text-[11px] font-medium text-slate-500">Status</span>
+              <span className="text-xs font-medium text-slate-500">Status</span>
               <Badge
                 className={
                   clinicMenu.clinic.status === "active"
-                    ? "border-emerald-200 bg-emerald-50 px-2 py-0 text-[10px] text-emerald-700"
-                    : "border-rose-200 bg-rose-50 px-2 py-0 text-[10px] text-rose-700"
+                    ? "border-emerald-200 bg-emerald-50 px-2 py-0 text-[11px] text-emerald-700"
+                    : "border-rose-200 bg-rose-50 px-2 py-0 text-[11px] text-rose-700"
                 }
               >
                 {clinicMenu.clinic.status}

@@ -6,6 +6,7 @@ import {
   verifyFirebasePhoneIdToken,
 } from "@/lib/auth/otp";
 import { verifyWhatsAppOtp } from "@/lib/auth/whatsapp-otp";
+import { CACHE_TAGS, cachedServerRead } from "@/lib/cache/server-cache";
 import { getServerConfig } from "@/lib/env";
 import {
   commitStore,
@@ -30,6 +31,30 @@ const firebaseVerifySchema = z.object({
   idToken: z.string().min(20),
 });
 
+/**
+ * Tag-cached user & clinic auth lookups (auto-invalidated inside `flushPilotDb`
+ * the instant a user phone/role/is_active or clinic status changes).
+ * Note: OTP challenges (`otp_challenges/{phone}`) are NEVER cached.
+ */
+const getCachedUserByPhone = cachedServerRead(
+  async (normalizedPhone: string) => firestoreFindUserByPhone(normalizedPhone),
+  ["auth-user-by-phone"],
+  (normalizedPhone) => [CACHE_TAGS.userPhone(normalizedPhone)],
+  120
+);
+
+const getCachedClinicAuthMeta = cachedServerRead(
+  async (clinicId: string) =>
+    firestoreGetDoc<{
+      name?: string;
+      clinic_code?: string;
+      status?: string;
+    }>("clinics", clinicId),
+  ["auth-clinic-meta"],
+  (clinicId) => [CACHE_TAGS.clinic(clinicId)],
+  120
+);
+
 export async function POST(request: Request) {
   const ip = getClientIp(request);
   const rl = checkRateLimit(`otp-verify:${ip}`, 20, 60_000);
@@ -51,6 +76,8 @@ export async function POST(request: Request) {
   let verifiedPhone = "";
   let firebaseUid: string | null = null;
   let verifyMethod = "whatsapp_otp";
+  let prefetchedFsUser: Record<string, unknown> | null = null;
+  let didPrefetchFsUser = false;
 
   if (typeof body.idToken === "string") {
     verifyMethod = "firebase_phone_auth";
@@ -87,7 +114,15 @@ export async function POST(request: Request) {
 
     if (cfg.otpProvider === "whatsapp") {
       verifyMethod = "whatsapp_otp";
-      const result = await verifyWhatsAppOtp(parsed.data.phone, parsed.data.otp);
+      const normalizedInputPhone = normalizePhone(parsed.data.phone);
+      // Run OTP verification and production user lookup in parallel to save a Firestore round-trip.
+      // Never leak user existence if OTP verification fails!
+      const [result, maybeUser] = await Promise.all([
+        verifyWhatsAppOtp(parsed.data.phone, parsed.data.otp),
+        cfg.appMode === "production"
+          ? getCachedUserByPhone(normalizedInputPhone)
+          : Promise.resolve(null),
+      ]);
       if (!result.valid) {
         return NextResponse.json(
           { error: result.reason || "Invalid OTP code." },
@@ -95,6 +130,10 @@ export async function POST(request: Request) {
         );
       }
       verifiedPhone = result.phone;
+      if (cfg.appMode === "production") {
+        prefetchedFsUser = maybeUser as Record<string, unknown> | null;
+        didPrefetchFsUser = true;
+      }
     } else {
       verifyMethod = "demo_otp";
       const result = verifyDemoOtpChallenge(parsed.data.phone, parsed.data.otp);
@@ -110,7 +149,11 @@ export async function POST(request: Request) {
 
   // Production Cloud Firestore direct 1-3 read lookup (no full-collection scans!)
   if (cfg.appMode === "production") {
-    const fsUser = (await firestoreFindUserByPhone(verifiedPhone)) as
+    const fsUser = (
+      didPrefetchFsUser
+        ? prefetchedFsUser
+        : await getCachedUserByPhone(verifiedPhone)
+    ) as
       | {
           id: string;
           email?: string | null;
@@ -160,45 +203,39 @@ export async function POST(request: Request) {
       }
     }
 
-    // Enforce suspended/deactivated clinic check on production login (1 read)
+    // Fetch clinic status (if scoped) and update last_login_at IN PARALLEL to cut latency.
     let clinicName = fsUser.clinic_name ?? null;
     let clinicCode = fsUser.clinic_code ?? null;
-    if (clinicId) {
-      const clinicDoc = await firestoreGetDoc<{
-        name?: string;
-        clinic_code?: string;
-        status?: string;
-      }>("clinics", clinicId);
-      if (
-        clinicDoc &&
-        (clinicDoc.status === "suspended" || clinicDoc.status === "deactivated") &&
-        role !== "super_admin"
-      ) {
-        return NextResponse.json(
-          { error: `Clinic account is currently ${clinicDoc.status}. Contact support.` },
-          { status: 403 }
-        );
-      }
-      clinicName = clinicDoc?.name ?? clinicName;
-      clinicCode = clinicDoc?.clinic_code ?? clinicCode;
-    }
+    const nowIso = new Date().toISOString();
 
-    // Record last login timestamp (1 write)
-    try {
-      await firestoreSetDoc("users", fsUser.id, {
-        last_login_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      });
-    } catch {
-      // Non-fatal
-    }
+    const [clinicDoc] = await Promise.all([
+      clinicId
+        ? getCachedClinicAuthMeta(clinicId)
+        : Promise.resolve(null),
+      firestoreSetDoc("users", fsUser.id, {
+        last_login_at: nowIso,
+        updated_at: nowIso,
+      }).catch(() => undefined),
+      firebaseUid
+        ? syncFirebaseUserClaims(firebaseUid, { role, clinicId }).catch(
+            () => undefined
+          )
+        : Promise.resolve(),
+    ]);
 
-    if (firebaseUid) {
-      try {
-        await syncFirebaseUserClaims(firebaseUid, { role, clinicId });
-      } catch {
-        // Non-fatal; HttpOnly session cookie still enforces RBAC on every API route
-      }
+    if (
+      clinicDoc &&
+      (clinicDoc.status === "suspended" || clinicDoc.status === "deactivated") &&
+      role !== "super_admin"
+    ) {
+      return NextResponse.json(
+        { error: `Clinic account is currently ${clinicDoc.status}. Contact support.` },
+        { status: 403 }
+      );
+    }
+    if (clinicDoc) {
+      clinicName = clinicDoc.name ?? clinicName;
+      clinicCode = clinicDoc.clinic_code ?? clinicCode;
     }
 
     const userId = firebaseUid || fsUser.id;

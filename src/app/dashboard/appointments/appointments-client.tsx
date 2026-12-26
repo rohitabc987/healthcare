@@ -9,7 +9,6 @@ import { Input, Label, Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import type {
   CachedAppointmentRow,
-  CachedCallbackRow,
   CachedDoctorOption,
   CachedPatientRow,
 } from "@/lib/cache/server-loaders";
@@ -20,23 +19,39 @@ import {
 } from "@/lib/constants";
 import { formatDate, formatTime, todayIsoDate } from "@/lib/utils";
 
+const PAGE_SIZE = 20;
+
 export function AppointmentsClient({
   initialAppointments,
-  initialCallbacks,
   initialPatients,
   initialDoctors,
 }: {
   initialAppointments: CachedAppointmentRow[];
-  initialCallbacks: CachedCallbackRow[];
   initialPatients: CachedPatientRow[];
   initialDoctors: CachedDoctorOption[];
 }) {
   const { showToast } = useToast();
-  const [appointments, setAppointments] = React.useState<CachedAppointmentRow[]>(initialAppointments);
-  const [callbacks, setCallbacks] = React.useState<CachedCallbackRow[]>(initialCallbacks);
+  const todayStr = todayIsoDate();
+  const sortedInitial = React.useMemo(
+    () =>
+      [...initialAppointments]
+        .filter((a) => a.appointment_date === todayStr)
+        .sort((a, b) =>
+          `${b.appointment_date} ${b.start_time}`.localeCompare(
+            `${a.appointment_date} ${a.start_time}`
+          )
+        ),
+    [initialAppointments, todayStr]
+  );
+  const [appointments, setAppointments] = React.useState<CachedAppointmentRow[]>(() =>
+    sortedInitial.slice(0, PAGE_SIZE)
+  );
+  const [hasMore, setHasMore] = React.useState(sortedInitial.length > PAGE_SIZE);
+  const [loadingMore, setLoadingMore] = React.useState(false);
   const [patients, setPatients] = React.useState<Array<{ id: string; full_name: string }>>(initialPatients);
   const [doctors, setDoctors] = React.useState<Array<{ id: string; full_name: string }>>(initialDoctors);
   const [statusFilter, setStatusFilter] = React.useState("");
+  const [rangeFilter, setRangeFilter] = React.useState<"all" | "today" | "7d" | "30d">("today");
   const [showNew, setShowNew] = React.useState(false);
   const [form, setForm] = React.useState({
     patientId: initialPatients[0]?.id || "",
@@ -52,23 +67,40 @@ export function AppointmentsClient({
   // Skip initial fetch because data was loaded & cached on the server!
   const didMount = React.useRef(false);
 
+  const loadAppointments = React.useCallback(
+    async (offset = 0, append = false) => {
+      if (append) setLoadingMore(true);
+      try {
+        const params = new URLSearchParams({
+          limit: String(PAGE_SIZE),
+          offset: String(offset),
+          range: rangeFilter,
+        });
+        if (statusFilter) params.set("status", statusFilter);
+        const aRes = await fetch(`/api/appointments?${params.toString()}`);
+        if (aRes.ok) {
+          const a = await aRes.json();
+          const rows = (a.appointments || []) as CachedAppointmentRow[];
+          setAppointments((prev) => {
+            if (!append) return rows;
+            const seen = new Set(prev.map((r) => r.id));
+            return [...prev, ...rows.filter((r) => !seen.has(r.id))];
+          });
+          setHasMore(Boolean(a.hasMore));
+        }
+      } finally {
+        if (append) setLoadingMore(false);
+      }
+    },
+    [rangeFilter, statusFilter]
+  );
+
   const load = React.useCallback(async () => {
-    const params = new URLSearchParams();
-    if (statusFilter) params.set("status", statusFilter);
-    const [aRes, pRes, dRes, cbRes] = await Promise.all([
-      fetch(`/api/appointments?${params.toString()}`),
+    const [, pRes, dRes] = await Promise.all([
+      loadAppointments(0, false),
       fetch("/api/patients"),
       fetch("/api/doctors"),
-      fetch("/api/callbacks"),
     ]);
-    if (aRes.ok) {
-      const a = await aRes.json();
-      setAppointments(a.appointments || []);
-    }
-    if (cbRes.ok) {
-      const cb = await cbRes.json();
-      setCallbacks(cb.callbacks || []);
-    }
     if (pRes.ok) {
       const p = await pRes.json();
       setPatients(p.patients || []);
@@ -83,15 +115,15 @@ export function AppointmentsClient({
         setForm((f) => ({ ...f, doctorId: d.doctors[0].id }));
       }
     }
-  }, [statusFilter, form.patientId, form.doctorId]);
+  }, [loadAppointments, form.patientId, form.doctorId]);
 
   React.useEffect(() => {
     if (!didMount.current) {
       didMount.current = true;
       return;
     }
-    load();
-  }, [statusFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+    loadAppointments(0, false);
+  }, [statusFilter, rangeFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -131,30 +163,43 @@ export function AppointmentsClient({
     load();
   }
 
-  async function updateCallback(id: string, status: "completed" | "cancelled") {
-    const res = await fetch("/api/callbacks", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, status }),
-    });
-    if (res.ok) {
-      showToast(`Callback marked ${status}.`, "success");
-      load();
-    }
-  }
-
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Appointments</h1>
-          <p className="text-sm text-slate-500">
-            Doctor-wise scheduling with automatic overlap prevention and WhatsApp confirmations.
-          </p>
+        <div className="flex w-full items-center justify-between gap-3 sm:w-auto">
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+              Appointments
+            </h1>
+            <p className="text-xs text-slate-500 sm:text-sm">
+              Manage scheduled clinic visits.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            onClick={() => setShowNew((v) => !v)}
+            className="shrink-0 whitespace-nowrap sm:hidden"
+          >
+            <Plus className="h-4 w-4" />
+            New
+          </Button>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="grid w-full grid-cols-2 items-center gap-2 sm:flex sm:w-auto">
           <Select
-            className="h-9 w-40"
+            className="h-9 w-full sm:w-36"
+            value={rangeFilter}
+            onChange={(e) =>
+              setRangeFilter(e.target.value as "all" | "today" | "7d" | "30d")
+            }
+            aria-label="Filter appointments by date"
+          >
+            <option value="all">All Dates</option>
+            <option value="today">Today</option>
+            <option value="7d">Last 7 days</option>
+            <option value="30d">Last 30 days</option>
+          </Select>
+          <Select
+            className="h-9 w-full sm:w-36"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             aria-label="Filter appointments by status"
@@ -166,7 +211,10 @@ export function AppointmentsClient({
             <option value="cancelled">Cancelled</option>
             <option value="no_show">No-show</option>
           </Select>
-          <Button onClick={() => setShowNew((v) => !v)}>
+          <Button
+            onClick={() => setShowNew((v) => !v)}
+            className="hidden shrink-0 whitespace-nowrap sm:inline-flex"
+          >
             <Plus className="h-4 w-4" />
             New Appointment
           </Button>
@@ -242,118 +290,130 @@ export function AppointmentsClient({
         </Card>
       )}
 
-      <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-              <tr>
-                <th className="px-4 py-3">Date &amp; Time</th>
-                <th className="px-4 py-3">Patient</th>
-                <th className="px-4 py-3">Doctor</th>
-                <th className="px-4 py-3">Type</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Update</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {appointments.map((a) => (
-                <tr key={a.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3">
-                    <p className="font-medium text-slate-900">{formatDate(a.appointment_date)}</p>
+      {appointments.length === 0 ? (
+        <p className="border-y border-slate-200 py-10 text-center text-sm text-slate-500">
+          No appointments found.
+        </p>
+      ) : (
+        <>
+          {/* Mobile flat list (no outer card/background to save horizontal space) */}
+          <div className="divide-y divide-slate-200 border-y border-slate-200 md:hidden">
+            {appointments.map((a) => (
+              <div key={a.id} className="space-y-2 py-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="truncate text-sm font-semibold text-slate-900">
+                        {a.patient_name}
+                      </span>
+                      <Badge className={APPOINTMENT_STATUS_META[a.status].badge}>
+                        {APPOINTMENT_STATUS_META[a.status].label}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-slate-600">
+                      <span className="font-medium text-slate-800">
+                        {formatDate(a.appointment_date)}
+                      </span>{" "}
+                      · {formatTime(a.start_time)} – {formatTime(a.end_time)}
+                    </p>
                     <p className="text-xs text-slate-500">
-                      {formatTime(a.start_time)} – {formatTime(a.end_time)}
-                    </p>
-                  </td>
-                  <td className="px-4 py-3 font-medium">{a.patient_name}</td>
-                  <td className="px-4 py-3 text-slate-600">{a.doctor_name}</td>
-                  <td className="px-4 py-3 text-xs text-slate-600">
-                    <p className="font-medium capitalize text-slate-800">
-                      {(a.consultation_mode || a.appointment_type).replace(/_/g, " ")}
-                    </p>
-                    {a.reason && <p className="text-[11px] text-slate-500">{a.reason}</p>}
-                  </td>
-                  <td className="px-4 py-3">
-                    <Badge className={APPOINTMENT_STATUS_META[a.status].badge}>
-                      {APPOINTMENT_STATUS_META[a.status].label}
-                    </Badge>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <Select
-                      className="inline-block h-8 w-36 text-xs"
-                      value={a.status}
-                      onChange={(e) => updateStatus(a.id, e.target.value as AppointmentStatus)}
-                      aria-label={`Change status for ${a.patient_name}`}
-                    >
-                      <option value="requested">Pending / Requested</option>
-                      <option value="confirmed">Confirm</option>
-                      <option value="rejected">Reject</option>
-                      <option value="completed">Completed</option>
-                      <option value="cancelled">Cancelled</option>
-                      <option value="no_show">No-show</option>
-                    </Select>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      <Card>
-        <CardContent className="p-5">
-          <h2 className="text-base font-bold text-slate-900">
-            Doctor Callback Requests (WhatsApp)
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Patients requesting a call back from the clinic team.
-          </p>
-          {callbacks.length === 0 ? (
-            <p className="mt-4 text-xs text-slate-500">No callback requests yet.</p>
-          ) : (
-            <div className="mt-4 space-y-2.5">
-              {callbacks.map((cb) => (
-                <div
-                  key={cb.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3 text-xs"
-                >
-                  <div>
-                    <p className="font-semibold text-slate-900">
-                      {cb.patient_name}{" "}
-                      <span className="font-mono font-normal text-slate-500">
-                        +{cb.patient_phone}
+                      {a.doctor_name} ·{" "}
+                      <span className="capitalize">
+                        {(a.consultation_mode || a.appointment_type).replace(/_/g, " ")}
                       </span>
                     </p>
-                    <p className="text-slate-600">Preferred time: {cb.preferred_time}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge
-                      className={
-                        cb.status === "completed"
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                          : cb.status === "cancelled"
-                          ? "border-slate-200 bg-slate-100 text-slate-600"
-                          : "border-amber-200 bg-amber-50 text-amber-800"
-                      }
-                    >
-                      {cb.status}
-                    </Badge>
-                    {cb.status === "pending" && (
-                      <>
-                        <Button size="sm" variant="secondary" onClick={() => updateCallback(cb.id, "completed")}>
-                          Done
-                        </Button>
-                        <Button size="sm" variant="outline" onClick={() => updateCallback(cb.id, "cancelled")}>
-                          Cancel
-                        </Button>
-                      </>
+                    {a.reason && (
+                      <p className="text-xs text-slate-500">{a.reason}</p>
                     )}
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                <Select
+                  className="h-8 w-full text-xs"
+                  value={a.status}
+                  onChange={(e) => updateStatus(a.id, e.target.value as AppointmentStatus)}
+                  aria-label={`Change status for ${a.patient_name}`}
+                >
+                  <option value="requested">Pending / Requested</option>
+                  <option value="confirmed">Confirm</option>
+                  <option value="rejected">Reject</option>
+                  <option value="completed">Completed</option>
+                  <option value="cancelled">Cancelled</option>
+                  <option value="no_show">No-show</option>
+                </Select>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop flat table (no outer card/background) */}
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                <tr>
+                  <th className="py-2.5 pr-4">Date &amp; Time</th>
+                  <th className="px-3 py-2.5">Patient</th>
+                  <th className="px-3 py-2.5">Doctor</th>
+                  <th className="px-3 py-2.5">Type</th>
+                  <th className="px-3 py-2.5">Status</th>
+                  <th className="py-2.5 pl-3 text-right">Update</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {appointments.map((a) => (
+                  <tr key={a.id} className="transition hover:bg-slate-100/70">
+                    <td className="py-3 pr-4">
+                      <p className="font-medium text-slate-900">{formatDate(a.appointment_date)}</p>
+                      <p className="text-xs text-slate-500">
+                        {formatTime(a.start_time)} – {formatTime(a.end_time)}
+                      </p>
+                    </td>
+                    <td className="px-3 py-3 font-medium text-slate-900">{a.patient_name}</td>
+                    <td className="px-3 py-3 text-slate-600">{a.doctor_name}</td>
+                    <td className="px-3 py-3 text-xs text-slate-600">
+                      <p className="font-medium capitalize text-slate-800">
+                        {(a.consultation_mode || a.appointment_type).replace(/_/g, " ")}
+                      </p>
+                      {a.reason && <p className="text-xs text-slate-500">{a.reason}</p>}
+                    </td>
+                    <td className="px-3 py-3">
+                      <Badge className={APPOINTMENT_STATUS_META[a.status].badge}>
+                        {APPOINTMENT_STATUS_META[a.status].label}
+                      </Badge>
+                    </td>
+                    <td className="py-3 pl-3 text-right">
+                      <Select
+                        className="inline-block h-8 w-36 text-xs"
+                        value={a.status}
+                        onChange={(e) => updateStatus(a.id, e.target.value as AppointmentStatus)}
+                        aria-label={`Change status for ${a.patient_name}`}
+                      >
+                        <option value="requested">Pending / Requested</option>
+                        <option value="confirmed">Confirm</option>
+                        <option value="rejected">Reject</option>
+                        <option value="completed">Completed</option>
+                        <option value="cancelled">Cancelled</option>
+                        <option value="no_show">No-show</option>
+                      </Select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {hasMore && (
+        <div className="pt-1 text-center">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={loadingMore}
+            onClick={() => loadAppointments(appointments.length, true)}
+          >
+            {loadingMore ? "Loading..." : "Show more"}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

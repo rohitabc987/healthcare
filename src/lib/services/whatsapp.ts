@@ -319,7 +319,7 @@ export async function processInboundWhatsAppMessage(
             `Please scan the QR code at your clinic's reception desk to get started.`,
           ];
 
-    await sendWhatsAppMessageViaAdapter({
+    const fallbackSend = await sendWhatsAppMessageViaAdapter({
       toPhone: normalizedFrom,
       messageType: "text",
       body: lines.join("\n"),
@@ -327,14 +327,22 @@ export async function processInboundWhatsAppMessage(
       forceDemo: msg.isDemo,
     });
 
-    webhookEvent.processing_status = "processed";
-    webhookEvent.error_message = "Unmatched clinic — sent pilot clinic picker.";
+    if (!fallbackSend.success) {
+      console.error("[whatsapp-webhook] fallback send failed:", fallbackSend.error);
+    }
+
+    webhookEvent.processing_status = fallbackSend.success ? "processed" : "failed";
+    webhookEvent.error_message = fallbackSend.success
+      ? "Unmatched clinic — sent pilot clinic picker."
+      : `Unmatched clinic — fallback send failed: ${fallbackSend.error || "unknown error"}`;
     webhookEvent.processed_at = new Date().toISOString();
     commitStore();
     return {
       status: "unmatched_clinic",
       eventKey,
-      note: "Unknown sender received active pilot clinic picker list.",
+      note: fallbackSend.success
+        ? "Unknown sender received active pilot clinic picker list."
+        : `Fallback send failed: ${fallbackSend.error || "unknown error"}`,
     };
   }
 

@@ -9,9 +9,11 @@ import {
 } from "@/lib/auth/guards";
 import { getCachedClinicAppointments } from "@/lib/cache/server-loaders";
 import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
+import { getIstTodayKey } from "@/lib/repositories/counters";
 import { recordAuditLog } from "@/lib/services/audit";
 import { checkAppointmentOverlap } from "@/lib/services/operations";
 import { sendClinicWhatsAppMessage } from "@/lib/services/whatsapp";
+import { addDaysIsoDate } from "@/lib/utils";
 
 const createSchema = z.object({
   patientId: z.string().min(1),
@@ -36,19 +38,49 @@ export async function GET(request: Request) {
     const clinicId = requireClinicContext(session);
     const url = new URL(request.url);
     const dateFilter = url.searchParams.get("date") || "";
+    const rangeFilter = url.searchParams.get("range") || "all";
     const statusFilter = url.searchParams.get("status") || "";
+    const rawLimit = Number(url.searchParams.get("limit") || "15");
+    const rawOffset = Number(url.searchParams.get("offset") || "0");
+    const limit = Math.min(Math.max(Number.isFinite(rawLimit) ? Math.floor(rawLimit) : 15, 1), 100);
+    const offset = Math.max(Number.isFinite(rawOffset) ? Math.floor(rawOffset) : 0, 0);
+
+    const todayIst = getIstTodayKey();
+    const minDate =
+      rangeFilter === "today"
+        ? todayIst
+        : rangeFilter === "7d"
+        ? addDaysIsoDate(todayIst, -6)
+        : rangeFilter === "30d"
+        ? addDaysIsoDate(todayIst, -29)
+        : "";
+    const maxDate = rangeFilter === "today" ? todayIst : "";
 
     const { appointments: cached } = await getCachedClinicAppointments(clinicId);
-    const appointments = cached
+    const filtered = cached
       .filter((a) => (!dateFilter ? true : a.appointment_date === dateFilter))
+      .filter((a) => (!minDate ? true : a.appointment_date >= minDate))
+      .filter((a) => (!maxDate ? true : a.appointment_date <= maxDate))
       .filter((a) => (!statusFilter ? true : a.status === statusFilter))
       .sort((a, b) =>
-        `${a.appointment_date} ${a.start_time}`.localeCompare(
-          `${b.appointment_date} ${b.start_time}`
-        )
+        rangeFilter === "today"
+          ? `${a.appointment_date} ${a.start_time}`.localeCompare(
+              `${b.appointment_date} ${b.start_time}`
+            )
+          : `${b.appointment_date} ${b.start_time}`.localeCompare(
+              `${a.appointment_date} ${a.start_time}`
+            )
       );
 
-    return NextResponse.json({ appointments });
+    const appointments = filtered.slice(offset, offset + limit);
+    const hasMore = offset + limit < filtered.length;
+
+    return NextResponse.json({
+      appointments,
+      total: filtered.length,
+      hasMore,
+      nextOffset: hasMore ? offset + limit : null,
+    });
   } catch (err) {
     return handleApiError(err);
   }

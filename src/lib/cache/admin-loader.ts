@@ -77,6 +77,7 @@ export interface AdminOverviewPayload {
   whatsappMode: string;
   metrics: {
     totalClinics: number;
+    totalDoctors?: number;
     totalPatients: number;
     totalAppointments: number;
     appointmentsToday?: number;
@@ -296,6 +297,7 @@ const getCachedProductionInitialAdmin = cachedServerRead(
     return {
       metrics: {
         totalClinics: stats.global.totalClinics,
+        totalDoctors: stats.global.totalDoctors,
         totalPatients: stats.global.totalPatients,
         totalAppointments: stats.global.totalAppointments,
         appointmentsToday: stats.today.appointments,
@@ -406,6 +408,7 @@ function buildDemoInitialAdmin(): Omit<AdminOverviewPayload, "appMode" | "whatsa
   return {
     metrics: {
       totalClinics: db.clinics.length,
+      totalDoctors: db.doctors.filter((d) => d.is_active).length,
       totalPatients: db.patients.length,
       totalAppointments: db.appointments.length,
       appointmentsToday: db.appointments.filter(

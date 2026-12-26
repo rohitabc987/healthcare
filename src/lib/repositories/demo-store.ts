@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { isDemoMode } from "@/lib/env";
 import type { DatabaseState } from "./interfaces";
 import { createSeedData } from "./seed-data";
 
@@ -10,7 +11,11 @@ const globalForStore = globalThis as unknown as {
 };
 
 function shouldPersistToDisk(): boolean {
-  return process.env.DEMO_STORE_IN_MEMORY !== "1" && process.env.NODE_ENV !== "test";
+  return (
+    isDemoMode() &&
+    process.env.DEMO_STORE_IN_MEMORY !== "1" &&
+    process.env.NODE_ENV !== "test"
+  );
 }
 
 function loadFromDisk(): DatabaseState | null {
@@ -41,7 +46,16 @@ export function saveDemoStore(state?: DatabaseState): void {
 export function getDemoStore(): DatabaseState {
   if (!globalForStore.__healthcareDemoStore) {
     const fromDisk = loadFromDisk();
-    if (fromDisk && Array.isArray(fromDisk.clinics) && fromDisk.clinics.length > 0) {
+    const hasValidDemoSeed =
+      !isDemoMode() ||
+      (Array.isArray(fromDisk?.users) &&
+        fromDisk.users.some((u) => u.is_demo === true));
+    if (
+      fromDisk &&
+      Array.isArray(fromDisk.clinics) &&
+      fromDisk.clinics.length > 0 &&
+      hasValidDemoSeed
+    ) {
       globalForStore.__healthcareDemoStore = fromDisk;
     } else {
       globalForStore.__healthcareDemoStore = createSeedData();

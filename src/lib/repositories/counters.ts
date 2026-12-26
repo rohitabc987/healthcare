@@ -106,6 +106,8 @@ export function recordCounterDiff(
     case "doctors": {
       const wasActive = isActiveDoctor(prev);
       const nowActive = isActiveDoctor(next);
+      if (wasActive && !nowActive) addField(acc.global, "totalDoctors", -1);
+      if (!wasActive && nowActive) addField(acc.global, "totalDoctors", 1);
       if (wasActive && prevClinicId && (!nowActive || prevClinicId !== nextClinicId)) {
         addMapField(acc.clinic, prevClinicId, "doctors", -1);
       }
@@ -330,6 +332,7 @@ export function applyCounterDeltasToBatch(
 export interface ScalableAdminStats {
   global: {
     totalClinics: number;
+    totalDoctors: number;
     totalPatients: number;
     totalAppointments: number;
     totalFollowups: number;
@@ -429,6 +432,7 @@ export async function backfillAllPlatformCounters(
 
   const global = {
     totalClinics: clinicsCount.data().count,
+    totalDoctors: activeDoctorsSnap.size,
     totalPatients: patientsCount.data().count,
     totalAppointments: appointmentsCount.data().count,
     totalFollowups: followupsCount.data().count,
@@ -541,9 +545,24 @@ export async function loadScalableAdminStats(
     };
   });
 
+  let totalDoctors = asNonNegative(globalData.totalDoctors);
+  if (globalData.totalDoctors === undefined) {
+    const docsCountSnap = await fsDb
+      .collection("doctors")
+      .where("is_active", "==", true)
+      .count()
+      .get();
+    totalDoctors = docsCountSnap.data().count;
+    await fsDb
+      .collection(STATS_COLLECTION)
+      .doc("global")
+      .set({ totalDoctors, updatedAt: new Date().toISOString() }, { merge: true });
+  }
+
   return {
     global: {
       totalClinics: asNonNegative(globalData.totalClinics),
+      totalDoctors,
       totalPatients: asNonNegative(globalData.totalPatients),
       totalAppointments: asNonNegative(globalData.totalAppointments),
       totalFollowups: asNonNegative(globalData.totalFollowups),

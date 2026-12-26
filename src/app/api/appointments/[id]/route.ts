@@ -114,6 +114,22 @@ export async function PATCH(
           messageBody = `Hello ${patient.full_name}, your appointment at ${clinic.name} with ${doctor?.full_name || "your doctor"} is confirmed for ${appt.appointment_date} at ${appt.start_time}. Reply MENU if you need to reschedule.`;
         }
 
+        const templateParams =
+          templateName === "appointment_cancellation"
+            ? [
+                patient.full_name,
+                clinic.name,
+                appt.appointment_date,
+                appt.start_time,
+              ]
+            : [
+                patient.full_name,
+                clinic.name,
+                doctor?.full_name || "your doctor",
+                appt.appointment_date,
+                appt.start_time,
+              ];
+
         try {
           await sendClinicWhatsAppMessage({
             clinicId: clinic.id,
@@ -122,12 +138,7 @@ export async function PATCH(
             senderRole: session.role,
             messageType: "template",
             templateName,
-            templateParams: [
-              patient.full_name,
-              clinic.name,
-              appt.appointment_date,
-              appt.start_time,
-            ],
+            templateParams,
             body: messageBody,
             forceDemo: clinic.is_demo,
           });

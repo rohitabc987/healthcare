@@ -3,6 +3,7 @@ import { getFirebaseAdminDb } from "@/lib/firebase/admin";
 import {
   invalidateAdminCache,
   invalidateClinicCache,
+  invalidateUserPhoneCache,
 } from "@/lib/cache/server-cache";
 import {
   applyCounterDeltasToBatch,
@@ -130,6 +131,7 @@ export async function flushPilotDb(
   let opCount = 0;
   let totalWrites = 0;
   const dirtyClinicIds = new Set<string>();
+  const dirtyUserPhones = new Set<string>();
   let touchedGlobal = false;
   const counterDeltas = createCounterAccumulator();
 
@@ -141,6 +143,9 @@ export async function flushPilotDb(
       col === "clinic_subscriptions"
     ) {
       touchedGlobal = true;
+    }
+    if (col === "users" && typeof docData?.phone === "string" && docData.phone) {
+      dirtyUserPhones.add(docData.phone);
     }
     const cid = docData?.clinic_id;
     if (typeof cid === "string" && cid) {
@@ -192,6 +197,7 @@ export async function flushPilotDb(
           clean as unknown as Record<string, unknown>
         );
         batch.set(fsDb.collection(col).doc(id), clean, { merge: false });
+        if (prevDoc) markDirty(col, prevDoc);
         markDirty(col, clean as unknown as Record<string, unknown>);
         opCount += 1;
         totalWrites += 1;
@@ -230,6 +236,9 @@ export async function flushPilotDb(
   if (totalWrites > 0) {
     for (const cid of dirtyClinicIds) {
       invalidateClinicCache(cid);
+    }
+    for (const ph of dirtyUserPhones) {
+      invalidateUserPhoneCache(ph);
     }
     if (touchedGlobal || dirtyClinicIds.size > 0) {
       invalidateAdminCache();

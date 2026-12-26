@@ -13,5 +13,13 @@ export default async function SuperAdminPage() {
   }
 
   const initialData = await loadInitialAdminOverview();
-  return <AdminClient initialData={initialData} />;
+  return (
+    <AdminClient
+      initialData={initialData}
+      currentUser={{
+        fullName: session.fullName,
+        role: session.role,
+      }}
+    />
+  );
 }

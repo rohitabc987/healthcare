@@ -1,14 +1,90 @@
 "use client";
 
 import * as React from "react";
-import { Download, Plus, Search, ShieldOff, ShieldCheck, X } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Check, ChevronDown, ChevronRight, Clock, Download, Plus, Search, ShieldOff, ShieldCheck, X } from "lucide-react";
+import { z } from "zod";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import type { CachedDoctorOption, CachedPatientRow } from "@/lib/cache/server-loaders";
 import { formatDate, todayIsoDate, addDaysIsoDate } from "@/lib/utils";
+
+const patientFormSchema = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(2, "Please enter at least 2 characters for the patient's name.")
+    .max(120, "Name is too long."),
+  phone: z
+    .string()
+    .trim()
+    .refine(
+      (v) => v.replace(/\D/g, "").length >= 10 && v.replace(/\D/g, "").length <= 15,
+      "Please enter a valid 10-digit mobile number."
+    ),
+  consultationDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Please choose a valid consultation date."),
+  age: z
+    .string()
+    .trim()
+    .optional()
+    .refine(
+      (v) => !v || (Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 130),
+      "Age must be a whole number between 0 and 130."
+    ),
+  email: z
+    .string()
+    .trim()
+    .optional()
+    .refine(
+      (v) => !v || z.string().email().safeParse(v).success,
+      "Please enter a valid email address."
+    ),
+});
+
+function Req() {
+  return <span className="ml-0.5 text-rose-500">*</span>;
+}
+
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return <p className="mt-1 text-xs font-medium text-rose-600">{message}</p>;
+}
+
+function ConsentMark({ status }: { status: string }) {
+  if (status === "granted") {
+    return (
+      <span
+        title="WhatsApp consent granted"
+        aria-label="WhatsApp consent granted"
+        className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200"
+      >
+        <Check className="h-2.5 w-2.5 stroke-[2.75]" aria-hidden="true" />
+      </span>
+    );
+  }
+  if (status === "withdrawn") {
+    return (
+      <span
+        title="WhatsApp consent withdrawn"
+        aria-label="WhatsApp consent withdrawn"
+        className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-600 ring-1 ring-rose-200"
+      >
+        <X className="h-2.5 w-2.5 stroke-[2.75]" aria-hidden="true" />
+      </span>
+    );
+  }
+  return (
+    <span
+      title="WhatsApp consent pending"
+      aria-label="WhatsApp consent pending"
+      className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-600 ring-1 ring-amber-200"
+    >
+      <Clock className="h-2.5 w-2.5" aria-hidden="true" />
+    </span>
+  );
+}
 
 interface PatientDetail {
   patient: { id: string; health_id?: string | null; full_name: string; phone: string; age: number | null; gender: string | null; city: string | null; email: string | null };
@@ -32,6 +108,9 @@ export function PatientsClient({
   const [manualNotice, setManualNotice] = React.useState<string | null>(null);
   const [q, setQ] = React.useState("");
   const [showAdd, setShowAdd] = React.useState(false);
+  const [showOptionalDetails, setShowOptionalDetails] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+  const [formErrors, setFormErrors] = React.useState<Record<string, string>>({});
   const [detail, setDetail] = React.useState<PatientDetail | null>(null);
   const [form, setForm] = React.useState({
     fullName: "",
@@ -46,6 +125,38 @@ export function PatientsClient({
     administrativeNotes: "",
     whatsappConsentGranted: true,
   });
+
+  const openAddModal = React.useCallback(() => {
+    setFormErrors({});
+    setShowOptionalDetails(false);
+    setShowAdd(true);
+  }, []);
+
+  const clearError = (field: string) => {
+    setFormErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  // Open modal when navigated from mobile bottom nav "+" button (`/dashboard/patients?add=1`)
+  React.useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("add") === "1") {
+      openAddModal();
+      params.delete("add");
+      const nextUrl = params.toString()
+        ? `${window.location.pathname}?${params.toString()}`
+        : window.location.pathname;
+      window.history.replaceState({}, "", nextUrl);
+    }
+
+    const handleOpenEvent = () => openAddModal();
+    window.addEventListener("nivrog:open-add-patient", handleOpenEvent);
+    return () => window.removeEventListener("nivrog:open-add-patient", handleOpenEvent);
+  }, [openAddModal]);
 
   // Skip initial fetch because data was loaded & cached on the server!
   const didMount = React.useRef(false);
@@ -94,53 +205,81 @@ export function PatientsClient({
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch("/api/patients", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        fullName: form.fullName,
-        phone: form.phone,
-        age: form.age ? Number(form.age) : null,
-        gender: form.gender || null,
-        email: form.email || "",
-        city: form.city || undefined,
-        consultationDate: form.consultationDate || undefined,
-        doctorId: form.doctorId || undefined,
-        nextFollowupDate: form.nextFollowupDate || "",
-        administrativeNotes: form.administrativeNotes || undefined,
-        whatsappConsentGranted: form.whatsappConsentGranted,
-      }),
+    const parsed = patientFormSchema.safeParse({
+      fullName: form.fullName,
+      phone: form.phone,
+      consultationDate: form.consultationDate,
+      age: form.age,
+      email: form.email,
     });
-    const json = await res.json();
-    if (!res.ok) {
-      showToast(json.error || "Could not add patient.", "error");
+
+    if (!parsed.success) {
+      const nextErrors: Record<string, string> = {};
+      for (const issue of parsed.error.issues) {
+        const key = String(issue.path[0] || "form");
+        if (!nextErrors[key]) nextErrors[key] = issue.message;
+      }
+      setFormErrors(nextErrors);
+      if (nextErrors.age || nextErrors.email) {
+        setShowOptionalDetails(true);
+      }
       return;
     }
-    if (json.manualOnboardingInstruction) {
-      setManualNotice(json.manualOnboardingInstruction);
-      showToast("Patient registered. Manual WhatsApp onboarding required.", "info");
-    } else {
-      setManualNotice(null);
-      showToast(
-        "Patient registered, follow-up scheduled & WhatsApp welcome message triggered.",
-        "success"
-      );
+
+    setFormErrors({});
+    setSaving(true);
+    try {
+      const res = await fetch("/api/patients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: form.fullName.trim(),
+          phone: form.phone.trim(),
+          age: form.age.trim() ? Number(form.age) : null,
+          gender: form.gender || null,
+          email: form.email.trim() || "",
+          city: form.city.trim() || undefined,
+          consultationDate: form.consultationDate || undefined,
+          doctorId: form.doctorId || undefined,
+          nextFollowupDate: form.nextFollowupDate || "",
+          administrativeNotes: form.administrativeNotes.trim() || undefined,
+          whatsappConsentGranted: form.whatsappConsentGranted,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        showToast(json.error || "Could not add patient.", "error");
+        return;
+      }
+      if (json.manualOnboardingInstruction) {
+        setManualNotice(json.manualOnboardingInstruction);
+        showToast("Patient registered. Manual WhatsApp onboarding required.", "info");
+      } else {
+        setManualNotice(null);
+        showToast(
+          "Patient registered, follow-up scheduled & WhatsApp welcome message triggered.",
+          "success"
+        );
+      }
+      setShowAdd(false);
+      setShowOptionalDetails(false);
+      setForm({
+        fullName: "",
+        phone: "",
+        age: "",
+        gender: "male",
+        email: "",
+        city: "",
+        consultationDate: todayIsoDate(),
+        doctorId: doctors[0]?.id || "",
+        nextFollowupDate: addDaysIsoDate(todayIsoDate(), 7),
+        administrativeNotes: "",
+        whatsappConsentGranted: true,
+      });
+      load();
+    } finally {
+      setSaving(false);
     }
-    setShowAdd(false);
-    setForm({
-      fullName: "",
-      phone: "",
-      age: "",
-      gender: "male",
-      email: "",
-      city: "",
-      consultationDate: todayIsoDate(),
-      doctorId: doctors[0]?.id || "",
-      nextFollowupDate: addDaysIsoDate(todayIsoDate(), 7),
-      administrativeNotes: "",
-      whatsappConsentGranted: true,
-    });
-    load();
   }
 
   async function updateConsent(patientId: string, nextStatus: "granted" | "withdrawn") {
@@ -166,16 +305,23 @@ export function PatientsClient({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Patients</h1>
-          <p className="text-sm text-slate-500">
-            Clinic-isolated patient directory with per-clinic WhatsApp consent tracking.
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+            Patients
+          </h1>
+          <p className="text-xs text-slate-500 sm:text-sm">
+            Manage patients and records.
           </p>
         </div>
-        <Button onClick={() => setShowAdd((v) => !v)}>
+        <Button
+          size="sm"
+          onClick={openAddModal}
+          className="shrink-0 whitespace-nowrap sm:h-10 sm:px-4"
+        >
           <Plus className="h-4 w-4" />
-          Add Patient
+          <span className="sm:hidden">Add</span>
+          <span className="hidden sm:inline">Add Patient</span>
         </Button>
       </div>
 
@@ -194,93 +340,278 @@ export function PatientsClient({
         </div>
       )}
 
+      {/* Register Patient Popup Modal (does not close on accidental outside click) */}
       {showAdd && (
-        <Card>
-          <CardContent className="p-5">
-            <h2 className="mb-4 text-base font-semibold text-slate-900">
-              Register New Patient (Data Minimized)
-            </h2>
-            <form onSubmit={handleAdd} className="grid gap-4 sm:grid-cols-3">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="register-patient-title"
+        >
+          <div className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
               <div>
-                <Label>Full Name *</Label>
-                <Input required value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
-              </div>
-              <div>
-                <Label>Phone / WhatsApp *</Label>
-                <Input required placeholder="+9198XXXXXXXX" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-              </div>
-              <div>
-                <Label>Age (optional)</Label>
-                <Input type="number" min={0} max={130} value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} />
-              </div>
-              <div>
-                <Label>Gender (optional)</Label>
-                <Select value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
-                  <option value="male">Male</option>
-                  <option value="female">Female</option>
-                  <option value="other">Other</option>
-                  <option value="prefer_not_to_say">Prefer not to say</option>
-                </Select>
-              </div>
-              <div>
-                <Label>City</Label>
-                <Input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
-              </div>
-              <div>
-                <Label>Email (optional)</Label>
-                <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-              </div>
-              <div>
-                <Label>Date of Consultation *</Label>
-                <Input
-                  type="date"
-                  required
-                  value={form.consultationDate}
-                  onChange={(e) => setForm({ ...form, consultationDate: e.target.value })}
-                />
-              </div>
-              <div>
-                <Label>Doctor *</Label>
-                <Select
-                  value={form.doctorId}
-                  onChange={(e) => setForm({ ...form, doctorId: e.target.value })}
+                <h2
+                  id="register-patient-title"
+                  className="text-base font-bold text-slate-900 sm:text-lg"
                 >
-                  {doctors.map((d) => (
-                    <option key={d.id} value={d.id}>{d.full_name}</option>
-                  ))}
-                </Select>
+                  Register Patient
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Add a new patient and schedule follow-up.
+                </p>
               </div>
-              <div>
-                <Label>Next Follow-up Date</Label>
-                <Input
-                  type="date"
-                  value={form.nextFollowupDate}
-                  onChange={(e) => setForm({ ...form, nextFollowupDate: e.target.value })}
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <Label>Administrative Notes (no sensitive diagnosis)</Label>
-                <Textarea rows={2} value={form.administrativeNotes} onChange={(e) => setForm({ ...form, administrativeNotes: e.target.value })} />
-              </div>
-              <div className="flex items-center justify-between gap-3 sm:col-span-3">
-                <label className="flex items-center gap-2 text-xs text-slate-700">
+              <button
+                type="button"
+                onClick={() => setShowAdd(false)}
+                className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+                aria-label="Close register patient modal"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form
+              noValidate
+              onSubmit={handleAdd}
+              className="flex flex-1 flex-col overflow-y-auto"
+            >
+              <div className="space-y-4 p-5">
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <Label htmlFor="pt-full-name">
+                      Full Name
+                      <Req />
+                    </Label>
+                    <Input
+                      id="pt-full-name"
+                      placeholder="e.g. Rahul Sharma"
+                      className={formErrors.fullName ? "border-rose-400 focus:border-rose-500 focus:ring-rose-500/20" : ""}
+                      value={form.fullName}
+                      onChange={(e) => {
+                        setForm({ ...form, fullName: e.target.value });
+                        clearError("fullName");
+                      }}
+                    />
+                    <FieldError message={formErrors.fullName} />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <Label htmlFor="pt-phone">
+                      Phone / WhatsApp
+                      <Req />
+                    </Label>
+                    <Input
+                      id="pt-phone"
+                      type="tel"
+                      placeholder="+9198XXXXXXXX"
+                      className={formErrors.phone ? "border-rose-400 focus:border-rose-500 focus:ring-rose-500/20" : ""}
+                      value={form.phone}
+                      onChange={(e) => {
+                        setForm({ ...form, phone: e.target.value });
+                        clearError("phone");
+                      }}
+                    />
+                    <FieldError message={formErrors.phone} />
+                  </div>
+
+                  <div>
+                    <Label htmlFor="pt-consult-date">
+                      Date of Consultation
+                      <Req />
+                    </Label>
+                    <Input
+                      id="pt-consult-date"
+                      type="date"
+                      className={formErrors.consultationDate ? "border-rose-400 focus:border-rose-500 focus:ring-rose-500/20" : ""}
+                      value={form.consultationDate}
+                      onChange={(e) => {
+                        setForm({ ...form, consultationDate: e.target.value });
+                        clearError("consultationDate");
+                      }}
+                    />
+                    <FieldError message={formErrors.consultationDate} />
+                  </div>
+
+                  <div>
+                    <Label htmlFor="pt-followup-date">Next Follow-up Date</Label>
+                    <Input
+                      id="pt-followup-date"
+                      type="date"
+                      value={form.nextFollowupDate}
+                      onChange={(e) =>
+                        setForm({ ...form, nextFollowupDate: e.target.value })
+                      }
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <Label htmlFor="pt-doctor">
+                      Doctor
+                      {doctors.length > 0 && <Req />}
+                    </Label>
+                    <Select
+                      id="pt-doctor"
+                      value={form.doctorId}
+                      onChange={(e) =>
+                        setForm({ ...form, doctorId: e.target.value })
+                      }
+                    >
+                      {doctors.length === 0 && (
+                        <option value="">No doctor assigned</option>
+                      )}
+                      {doctors.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.full_name}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                </div>
+
+                {/* Collapsible Optional Details (initially closed) */}
+                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/60">
+                  <button
+                    type="button"
+                    onClick={() => setShowOptionalDetails((prev) => !prev)}
+                    className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left transition hover:bg-slate-100/70"
+                    aria-expanded={showOptionalDetails}
+                  >
+                    <div>
+                      <p className="text-xs font-semibold text-slate-800">
+                        Optional Details
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Age, gender, city, email, notes
+                      </p>
+                    </div>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${showOptionalDetails ? "rotate-180" : ""
+                        }`}
+                    />
+                  </button>
+
+                  {showOptionalDetails && (
+                    <div className="grid gap-3 border-t border-slate-200 bg-white p-3.5 sm:grid-cols-2">
+                      <div>
+                        <Label htmlFor="pt-age">Age</Label>
+                        <Input
+                          id="pt-age"
+                          type="number"
+                          min={0}
+                          max={130}
+                          placeholder="e.g. 34"
+                          className={formErrors.age ? "border-rose-400 focus:border-rose-500 focus:ring-rose-500/20" : ""}
+                          value={form.age}
+                          onChange={(e) => {
+                            setForm({ ...form, age: e.target.value });
+                            clearError("age");
+                          }}
+                        />
+                        <FieldError message={formErrors.age} />
+                      </div>
+                      <div>
+                        <Label htmlFor="pt-gender">Gender</Label>
+                        <Select
+                          id="pt-gender"
+                          value={form.gender}
+                          onChange={(e) =>
+                            setForm({ ...form, gender: e.target.value })
+                          }
+                        >
+                          <option value="male">Male</option>
+                          <option value="female">Female</option>
+                          <option value="other">Other</option>
+                          <option value="prefer_not_to_say">Prefer not to say</option>
+                        </Select>
+                      </div>
+                      <div>
+                        <Label htmlFor="pt-city">City</Label>
+                        <Input
+                          id="pt-city"
+                          placeholder="e.g. Kanpur"
+                          value={form.city}
+                          onChange={(e) =>
+                            setForm({ ...form, city: e.target.value })
+                          }
+                        />
+                      </div>
+                      <div>
+                        <Label htmlFor="pt-email">Email</Label>
+                        <Input
+                          id="pt-email"
+                          type="email"
+                          placeholder="patient@example.com"
+                          className={formErrors.email ? "border-rose-400 focus:border-rose-500 focus:ring-rose-500/20" : ""}
+                          value={form.email}
+                          onChange={(e) => {
+                            setForm({ ...form, email: e.target.value });
+                            clearError("email");
+                          }}
+                        />
+                        <FieldError message={formErrors.email} />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <Label htmlFor="pt-notes">
+                          Administrative Notes (no sensitive diagnosis)
+                        </Label>
+                        <Textarea
+                          id="pt-notes"
+                          rows={2}
+                          placeholder="Optional desk note..."
+                          value={form.administrativeNotes}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              administrativeNotes: e.target.value,
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Consent checkbox cleanly positioned above the submit buttons */}
+                <label className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-700">
                   <input
                     type="checkbox"
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                     checked={form.whatsappConsentGranted}
-                    onChange={(e) => setForm({ ...form, whatsappConsentGranted: e.target.checked })}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        whatsappConsentGranted: e.target.checked,
+                      })
+                    }
                   />
-                  Patient granted consent for WhatsApp appointment &amp; follow-up reminders
+                  <span>
+                    Patient granted consent for WhatsApp appointment &amp; follow-up reminders
+                  </span>
                 </label>
-                <div className="flex gap-2">
-                  <Button type="button" variant="outline" onClick={() => setShowAdd(false)}>
-                    Cancel
-                  </Button>
-                  <Button type="submit">Save Patient</Button>
-                </div>
+              </div>
+
+              <div className="flex flex-col-reverse gap-2 border-t border-slate-200 bg-slate-50/60 px-5 py-3.5 sm:flex-row sm:justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowAdd(false)}
+                  disabled={saving}
+                  className="w-full sm:w-auto"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={saving}
+                  className="w-full sm:w-auto"
+                >
+                  {saving ? "Saving..." : "Save Patient"}
+                </Button>
               </div>
             </form>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       )}
 
       <div className="relative max-w-sm">
@@ -293,69 +624,105 @@ export function PatientsClient({
         />
       </div>
 
-      <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
-              <tr>
-                <th className="px-4 py-3">Patient ID</th>
-                <th className="px-4 py-3">Full Name</th>
-                <th className="px-4 py-3">Phone</th>
-                <th className="px-4 py-3">Registered Via</th>
-                <th className="px-4 py-3">WA Consent</th>
-                <th className="px-4 py-3">Appts / Follow-ups</th>
-                <th className="px-4 py-3 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {patients.length === 0 ? (
+      {patients.length === 0 ? (
+        <p className="py-10 text-center text-sm text-slate-500">
+          No patients found yet.
+        </p>
+      ) : (
+        <>
+          {/* Mobile flat list (no outer card/background to save horizontal space) */}
+          <div className="divide-y divide-slate-200 border-y border-slate-200 md:hidden">
+            {patients.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => openDetail(p.id)}
+                className="flex w-full items-center justify-between gap-3 py-3 text-left transition active:bg-slate-100"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="truncate text-sm font-semibold text-slate-900">
+                      {p.full_name}
+                    </span>
+                    <span className="shrink-0 font-mono text-xs text-slate-500">
+                      {p.clinic_patient_code}
+                    </span>
+                    <ConsentMark status={p.whatsapp_consent} />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+                    <span>+{p.phone}</span>
+                    <span>·</span>
+                    <span className="capitalize">
+                      {p.registered_via.replace("_", " ")}
+                    </span>
+                  </div>
+                </div>
+                <ChevronRight
+                  className="h-4.5 w-4.5 shrink-0 text-slate-400"
+                  aria-hidden="true"
+                />
+              </button>
+            ))}
+          </div>
+
+          {/* Desktop flat table (no outer card/background) */}
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
-                    No patients found in this clinic.
-                  </td>
+                  <th className="py-2.5 pr-4">Patient ID</th>
+                  <th className="px-3 py-2.5">Full Name</th>
+                  <th className="px-3 py-2.5">Phone</th>
+                  <th className="px-3 py-2.5">Registered Via</th>
+                  <th className="px-3 py-2.5">WA Consent</th>
+                  <th className="py-2.5 pl-3 text-right">
+                    <span className="sr-only">Open</span>
+                  </th>
                 </tr>
-              ) : (
-                patients.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3 font-mono text-xs text-slate-600">
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {patients.map((p) => (
+                  <tr
+                    key={p.id}
+                    onClick={() => openDetail(p.id)}
+                    className="cursor-pointer transition hover:bg-slate-100/70"
+                  >
+                    <td className="py-3 pr-4 font-mono text-xs text-slate-600">
                       <div>{p.clinic_patient_code}</div>
                       {p.health_id && (
-                        <div className="text-[10px] text-sky-700">{p.health_id}</div>
+                        <div className="text-xs text-sky-700">{p.health_id}</div>
                       )}
                     </td>
-                    <td className="px-4 py-3 font-medium text-slate-900">{p.full_name}</td>
-                    <td className="px-4 py-3 text-slate-600">+{p.phone}</td>
-                    <td className="px-4 py-3 text-xs capitalize text-slate-600">
+                    <td className="px-3 py-3 font-medium text-slate-900">
+                      {p.full_name}
+                    </td>
+                    <td className="px-3 py-3 text-slate-600">+{p.phone}</td>
+                    <td className="px-3 py-3 text-xs capitalize text-slate-600">
                       {p.registered_via.replace("_", " ")}
                     </td>
-                    <td className="px-4 py-3">
-                      <Badge
-                        className={
-                          p.whatsapp_consent === "granted"
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                            : p.whatsapp_consent === "withdrawn"
-                            ? "border-rose-200 bg-rose-50 text-rose-700"
-                            : "border-amber-200 bg-amber-50 text-amber-700"
-                        }
+                    <td className="px-3 py-3">
+                      <ConsentMark status={p.whatsapp_consent} />
+                    </td>
+                    <td className="py-3 pl-3 text-right">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openDetail(p.id);
+                        }}
+                        aria-label={`Open ${p.full_name}`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900"
                       >
-                        {p.whatsapp_consent}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-600">
-                      {p.appointment_count} appts · {p.pending_followups} pending
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <Button variant="outline" size="sm" onClick={() => openDetail(p.id)}>
-                        View Profile
-                      </Button>
+                        <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                      </button>
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
 
       {detail && (
         <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40">
@@ -429,7 +796,7 @@ export function PatientsClient({
                   Follow-up History
                 </h3>
                 {!detail.clinicalRecordsVisible && (
-                  <p className="mt-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-900">
+                  <p className="mt-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
                     Sensitive clinical notes are hidden for Receptionist accounts.
                   </p>
                 )}

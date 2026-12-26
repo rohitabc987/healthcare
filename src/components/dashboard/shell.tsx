@@ -111,7 +111,7 @@ export function DashboardShell({
             {user.clinicName}
           </p>
           {user.clinicCode && (
-            <p className="mt-0.5 font-mono text-[11px] text-sky-700">
+            <p className="mt-0.5 font-mono text-xs text-sky-700">
               QR Code: {user.clinicCode}
             </p>
           )}
@@ -168,7 +168,7 @@ export function DashboardShell({
             <p className="truncate text-xs font-semibold text-slate-900">
               {user.fullName}
             </p>
-            <p className="truncate text-[11px] text-slate-500">
+            <p className="truncate text-xs text-slate-500">
               {ROLE_LABELS[user.role]}
             </p>
           </div>
@@ -188,7 +188,7 @@ export function DashboardShell({
   );
 
   return (
-    <div className="flex min-h-screen bg-[#f8fafc]">
+    <div className="flex min-h-screen w-full overflow-x-clip bg-[#f8fafc]">
       {/* Desktop sidebar */}
       <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white lg:fixed lg:inset-y-0 lg:flex lg:flex-col">
         {navContent}
@@ -247,20 +247,28 @@ export function DashboardShell({
 
           <div className="flex items-center gap-2.5">
             {demoMode && (
-              <span className="hidden items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-medium text-amber-900 sm:inline-flex">
+              <span className="hidden items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-900 sm:inline-flex">
                 <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                 DEMO MODE — Simulated WhatsApp & local store active
               </span>
             )}
-            <Link href="/dashboard/settings">
-              <Button variant="ghost" size="sm">
-                QR & Settings
-              </Button>
+            <Link
+              href="/dashboard/settings"
+              aria-label="Settings"
+              title="Settings"
+              className={cn(
+                "inline-flex h-9 w-9 items-center justify-center rounded-xl transition-colors",
+                pathname.startsWith("/dashboard/settings")
+                  ? "bg-blue-50 text-blue-600"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              )}
+            >
+              <Settings className="h-5 w-5" aria-hidden="true" />
             </Link>
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6">{children}</main>
+        <main className="flex-1 p-4 pb-24 sm:p-6 lg:pb-6">{children}</main>
       </div>
     </div>
   );
