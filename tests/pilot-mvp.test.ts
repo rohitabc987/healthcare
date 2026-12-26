@@ -125,25 +125,23 @@ describe("Phase 8 — WhatsApp-First Clinic Pilot MVP Tests (7 Scenarios)", () =
     await sendIn("1", "MENU");
     const db = getStore();
     const lastAfterMenu = db.messages.filter((m) => m.direction === "outbound").at(-1);
-    assert.ok(lastAfterMenu?.body.includes("1. My Follow-up"));
-    assert.ok(lastAfterMenu?.body.includes("3. Request Doctor Callback"));
+    assert.ok(lastAfterMenu?.body.includes("How can we help you today"));
+    assert.ok(!lastAfterMenu?.body.includes("1. My Follow-up"));
     assert.ok(!lastAfterMenu?.body.includes("4. My Health Records"));
     assert.ok(!lastAfterMenu?.body.includes("5. Contact Clinic"));
 
-    // Option 1 -> My Follow-up (pilot physical-only: NO Online Consultation option)
+    // Option 1 -> My Follow-up (pilot physical-only: NO Online Consultation option, buttons instead of numbered list)
     await sendIn("2", "1");
     const lastAfterFu = db.messages.filter((m) => m.direction === "outbound").at(-1);
-    assert.ok(lastAfterFu?.body.includes("1. Book Physical Visit"));
+    assert.ok(lastAfterFu?.body.includes("Your Follow-up"));
     assert.equal(lastAfterFu?.body.includes("Request Online Consultation"), false);
 
-    // Physical appointment request flow (option 1 in pilot)
+    // Physical appointment request flow (date-only for pilot: no time prompt!)
     const beforeAppts = db.appointments.length;
     await sendIn("8", "MENU");
     await sendIn("9", "2");
-    await sendIn("10", "1"); // Physical Visit
+    await sendIn("10", "1"); // Physical Visit -> shows quick date buttons
     await sendIn("11", addDaysIsoDate(todayIsoDate(), 3));
-    await sendIn("12", "10:30");
-    await sendIn("13", "Routine check");
     assert.equal(db.appointments.length, beforeAppts + 1);
     assert.equal(db.appointments[0].consultation_mode, "physical");
     assert.equal(db.appointments[0].status, "requested");

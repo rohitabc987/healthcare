@@ -553,6 +553,8 @@ export async function processInboundWhatsAppMessage(
         messageType: "text",
         body: botReply.replyText,
         interactiveButtons: botReply.interactiveButtons,
+        interactiveList: botReply.interactiveList,
+        interactiveFlow: botReply.interactiveFlow,
         phoneNumberId: clinic.whatsapp_phone_number_id,
         forceDemo: msg.isDemo,
       });
@@ -567,7 +569,12 @@ export async function processInboundWhatsAppMessage(
         sender_type: "system",
         sender_user_id: null,
         recipient_phone_number_id: clinic.whatsapp_phone_number_id,
-        message_type: botReply.interactiveButtons?.length ? "interactive" : "text",
+        message_type:
+          botReply.interactiveButtons?.length ||
+          botReply.interactiveList ||
+          botReply.interactiveFlow
+            ? "interactive"
+            : "text",
         template_name: botReply.templateName ?? null,
         body: botReply.replyText,
         delivery_status: sent.success ? "sent" : "failed",

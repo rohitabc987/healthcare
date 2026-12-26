@@ -13,6 +13,7 @@ export interface ServerConfig {
   otpProvider: OtpProvider;
   whatsappOtpTemplateName: string;
   whatsappOtpTemplateLanguage: string;
+  whatsappDateFlowId: string;
   hasFirebaseClientConfig: boolean;
   hasFirebaseAdminConfig: boolean;
   hasFirebaseConfig: boolean;
@@ -110,6 +111,8 @@ export function getServerConfig(): ServerConfig {
     process.env.WHATSAPP_OTP_TEMPLATE_NAME?.trim() || "login_otp";
   const whatsappOtpTemplateLanguage =
     process.env.WHATSAPP_OTP_TEMPLATE_LANGUAGE?.trim() || "en";
+  const whatsappDateFlowId =
+    process.env.WHATSAPP_DATE_FLOW_ID?.trim() || "2583748058818445";
 
   const sessionSecret = process.env.SESSION_SECRET?.trim() || DEFAULT_DEV_SECRET;
   const cronSecret = process.env.CRON_SECRET?.trim() || "dev-cron-secret";
@@ -120,6 +123,7 @@ export function getServerConfig(): ServerConfig {
     otpProvider,
     whatsappOtpTemplateName,
     whatsappOtpTemplateLanguage,
+    whatsappDateFlowId,
     hasFirebaseClientConfig,
     hasFirebaseAdminConfig,
     hasFirebaseConfig,

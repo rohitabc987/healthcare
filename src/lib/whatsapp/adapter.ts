@@ -12,6 +12,20 @@ export interface OutboundSendRequest {
   isAuthenticationTemplate?: boolean;
   /** Optional free-form WhatsApp interactive reply buttons (max 3, inside 24h window only). */
   interactiveButtons?: Array<{ id: string; title: string }>;
+  /** Optional free-form WhatsApp interactive list menu / dropdown (max 10 rows, inside 24h window only). */
+  interactiveList?: {
+    buttonText: string;
+    sectionTitle: string;
+    rows: Array<{ id: string; title: string; description?: string }>;
+  };
+  /** Optional WhatsApp Flows message (e.g. native DatePicker / CalendarPicker popup, inside 24h window). */
+  interactiveFlow?: {
+    flowId: string;
+    ctaText: string;
+    screenId: string;
+    flowToken?: string;
+    data?: Record<string, unknown>;
+  };
   phoneNumberId?: string | null;
   forceDemo?: boolean;
 }
@@ -46,6 +60,61 @@ export function buildWhatsAppMessagePayload(req: OutboundSendRequest): Record<st
         name: req.templateName,
         language: { code: req.templateLanguage || "en" },
         components,
+      },
+    };
+  }
+
+  if (req.interactiveFlow && req.interactiveFlow.flowId) {
+    return {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to,
+      type: "interactive",
+      interactive: {
+        type: "flow",
+        body: { text: req.body },
+        action: {
+          name: "flow",
+          parameters: {
+            flow_message_version: "3",
+            flow_token: req.interactiveFlow.flowToken || `nivrog_${Date.now()}`,
+            flow_id: req.interactiveFlow.flowId,
+            flow_cta: req.interactiveFlow.ctaText.slice(0, 20),
+            flow_action: "navigate",
+            flow_action_payload: {
+              screen: req.interactiveFlow.screenId,
+              ...(req.interactiveFlow.data
+                ? { data: req.interactiveFlow.data }
+                : {}),
+            },
+          },
+        },
+      },
+    };
+  }
+
+  if (req.interactiveList && req.interactiveList.rows.length > 0) {
+    return {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to,
+      type: "interactive",
+      interactive: {
+        type: "list",
+        body: { text: req.body },
+        action: {
+          button: req.interactiveList.buttonText.slice(0, 20),
+          sections: [
+            {
+              title: req.interactiveList.sectionTitle.slice(0, 24),
+              rows: req.interactiveList.rows.slice(0, 10).map((r) => ({
+                id: r.id.slice(0, 200),
+                title: r.title.slice(0, 24),
+                ...(r.description ? { description: r.description.slice(0, 72) } : {}),
+              })),
+            },
+          ],
+        },
       },
     };
   }

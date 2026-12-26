@@ -1,4 +1,5 @@
 import { APP_BRAND, PILOT_FEATURES } from "@/lib/constants";
+import { getServerConfig } from "@/lib/env";
 import { generateId } from "@/lib/auth/crypto";
 import { commitStore, getStore } from "@/lib/repositories";
 import { addDaysIsoDate, todayIsoDate } from "@/lib/utils";
@@ -26,6 +27,96 @@ export function buildWelcomeMessage(params: {
   ].join("\n");
 }
 
+const SHORT_MONTHS = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+const SHORT_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function formatShortDay(isoDate: string): string {
+  const [, m, d] = isoDate.split("-").map(Number);
+  return `${d} ${SHORT_MONTHS[(m || 1) - 1] ?? ""}`.trim();
+}
+
+function formatDayWithWeekday(isoDate: string): string {
+  const dt = new Date(`${isoDate}T00:00:00Z`);
+  return `${SHORT_DAYS[dt.getUTCDay()]}, ${formatShortDay(isoDate)}`;
+}
+
+function formatFullDisplayDate(isoDate: string): string {
+  const [y] = isoDate.split("-");
+  return `${formatShortDay(isoDate)} ${y}`;
+}
+
+function buildQuickDateOptions(): Array<{
+  id: string;
+  title: string;
+  description: string;
+  isoDate: string;
+}> {
+  const today = todayIsoDate();
+  return Array.from({ length: 7 }).map((_, i) => {
+    const isoDate = addDaysIsoDate(today, i);
+    const title =
+      i === 0
+        ? `Today, ${formatShortDay(isoDate)}`
+        : i === 1
+        ? `Tomorrow, ${formatShortDay(isoDate)}`
+        : formatDayWithWeekday(isoDate);
+    return {
+      id: `date_${isoDate}`,
+      title: title.slice(0, 24),
+      description: formatFullDisplayDate(isoDate),
+      isoDate,
+    };
+  });
+}
+
+function buildQuickDateList() {
+  return {
+    buttonText: "Choose Date",
+    sectionTitle: "Next 7 Days",
+    rows: buildQuickDateOptions().map(({ id, title, description }) => ({
+      id,
+      title,
+      description,
+    })),
+  };
+}
+
+function parseQuickDateSelection(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const upper = trimmed.toUpperCase();
+  const options = buildQuickDateOptions();
+  for (const opt of options) {
+    if (upper === opt.title.toUpperCase() || upper === opt.id.toUpperCase()) {
+      return opt.isoDate;
+    }
+  }
+  if (upper.startsWith("TODAY")) return options[0].isoDate;
+  if (upper.startsWith("TOMORROW")) return options[1].isoDate;
+  return null;
+}
+
+function buildDatePromptInteractive(): Pick<
+  BotReplyResult,
+  "interactiveFlow" | "interactiveList"
+> {
+  const flowId = getServerConfig().whatsappDateFlowId;
+  if (flowId) {
+    return {
+      interactiveFlow: {
+        flowId,
+        ctaText: "Choose Date",
+        screenId: "DATE_SCREEN",
+        flowToken: `visit_date_${Date.now()}`,
+      },
+    };
+  }
+  return { interactiveList: buildQuickDateList() };
+}
+
 export const MAIN_MENU_BUTTONS: Array<{ id: string; title: string }> = [
   { id: "1", title: "My Follow-up" },
   { id: "2", title: "Book Appointment" },
@@ -35,11 +126,7 @@ export const MAIN_MENU_BUTTONS: Array<{ id: string; title: string }> = [
 export function buildMainMenuMessage(clinicName: string): string {
   return [
     `*${APP_BRAND.name} — ${clinicName}*`,
-    `Please tap an option below:`,
-    ``,
-    `1. My Follow-up`,
-    `2. Book Appointment`,
-    `3. Request Doctor Callback`,
+    `How can we help you today? Tap an option below.`,
   ].join("\n");
 }
 
@@ -47,6 +134,18 @@ export interface BotReplyResult {
   replyText: string;
   templateName?: string;
   interactiveButtons?: Array<{ id: string; title: string }>;
+  interactiveList?: {
+    buttonText: string;
+    sectionTitle: string;
+    rows: Array<{ id: string; title: string; description?: string }>;
+  };
+  interactiveFlow?: {
+    flowId: string;
+    ctaText: string;
+    screenId: string;
+    flowToken?: string;
+    data?: Record<string, unknown>;
+  };
   action?:
     | "menu_shown"
     | "followup_shown"
@@ -106,26 +205,22 @@ export function handlePatientBotInput(params: {
     params.conversation.bot_state = { step: "followup_menu", draft: {} };
 
     const lines = [
-      `Your Follow-up Details`,
+      `*Your Follow-up*`,
       `Clinic: ${params.clinic.name}`,
       `Doctor: ${doctor?.full_name || "Assigned Doctor"}`,
       followup
-        ? `Next Follow-up Date: ${followup.followup_date}\nStatus: ${followup.status.replace(/_/g, " ")}`
+        ? `Next Date: ${formatFullDisplayDate(followup.followup_date)}\nStatus: ${followup.status.replace(/_/g, " ")}`
         : `No upcoming follow-up date is scheduled yet.`,
       ``,
-      `Reply with an option:`,
       ...(PILOT_FEATURES.onlineConsultations
         ? [
+            `Reply with an option:`,
             `1. Request Online Consultation`,
             `2. Book Physical Visit`,
             `3. Remind Me Later`,
             `4. Contact Clinic`,
           ]
-        : [
-            `1. Book Physical Visit`,
-            `2. Remind Me Later`,
-            `3. Contact Clinic`,
-          ]),
+        : [`Tap an option below to continue.`]),
     ];
     return {
       replyText: lines.join("\n"),
@@ -157,12 +252,16 @@ export function handlePatientBotInput(params: {
     const contactKey = PILOT_FEATURES.onlineConsultations ? "4" : "3";
     if (upper === "BOOK PHYSICAL VISIT" || raw === physicalKey) {
       params.conversation.bot_state = { step: "physical_date", draft: {} };
+      const interactive = buildDatePromptInteractive();
       return {
-        replyText:
-          "Physical Appointment Request:\nPlease enter your preferred date (e.g. YYYY-MM-DD, like " +
-          addDaysIsoDate(todayIsoDate(), 1) +
-          ").",
+        replyText: [
+          `*Book a Visit — ${params.clinic.name}*`,
+          interactive.interactiveFlow
+            ? `Tap *Choose Date* below to pick your preferred visit date.`
+            : `Tap *Choose Date* below to pick from the next 7 days (or reply YYYY-MM-DD).`,
+        ].join("\n"),
         action: "prompt_next_step",
+        ...interactive,
       };
     }
     if (upper === "REMIND ME LATER" || raw === remindKey) {
@@ -194,11 +293,7 @@ export function handlePatientBotInput(params: {
               `3. Remind Me Later`,
               `4. Contact Clinic`,
             ]
-          : [
-              `1. Book Physical Visit`,
-              `2. Remind Me Later`,
-              `3. Contact Clinic`,
-            ]),
+          : [`Tap an option below to continue.`]),
       ].join("\n"),
       action: "prompt_next_step",
       interactiveButtons: PILOT_FEATURES.onlineConsultations
@@ -339,58 +434,33 @@ export function handlePatientBotInput(params: {
     };
   }
 
-  // Physical appointment multi-step capture
+  // Physical appointment date capture (date-only for pilot — clinic desk assigns time slot)
   if (state.step === "physical_date") {
-    const dateVal = /^\d{4}-\d{2}-\d{2}$/.test(raw)
-      ? raw
-      : addDaysIsoDate(todayIsoDate(), 1);
-    params.conversation.bot_state = {
-      step: "physical_time",
-      draft: { ...state.draft, preferredDate: dateVal },
-    };
-    return {
-      replyText: "Preferred visit time? (e.g. 10:30 or 17:00)",
-      action: "prompt_next_step",
-    };
-  }
+    const dateVal = parseQuickDateSelection(raw);
+    if (!dateVal) {
+      return {
+        replyText:
+          "Please tap *Choose Date* below to pick a day, or reply with a date in YYYY-MM-DD format.",
+        action: "prompt_next_step",
+        ...buildDatePromptInteractive(),
+      };
+    }
 
-  if (state.step === "physical_time") {
-    const timeVal = /^\d{2}:\d{2}$/.test(raw) ? raw : "10:30";
-    params.conversation.bot_state = {
-      step: "physical_reason",
-      draft: { ...state.draft, preferredTime: timeVal },
-    };
-    return {
-      replyText: "Optional: brief reason for visit (or reply SKIP).",
-      action: "prompt_next_step",
-    };
-  }
-
-  if (state.step === "physical_reason") {
     const doctor = db.doctors.find((d) => d.clinic_id === params.clinic.id);
-    const preferredDate = state.draft?.preferredDate || addDaysIsoDate(todayIsoDate(), 1);
-    const startTime = state.draft?.preferredTime || "10:30";
-    const [h, m] = startTime.split(":").map(Number);
-    const endTotal = (h || 10) * 60 + (m || 30) + 15;
-    const endTime = `${String(Math.floor(endTotal / 60) % 24).padStart(2, "0")}:${String(
-      endTotal % 60
-    ).padStart(2, "0")}`;
-
-    const reasonText = upper === "SKIP" ? "Routine visit" : raw.slice(0, 200);
     const apptId = generateId();
     db.appointments.unshift({
       id: apptId,
       clinic_id: params.clinic.id,
       patient_id: params.patient.id,
       doctor_id: doctor?.id || "",
-      appointment_date: preferredDate,
-      start_time: startTime,
-      end_time: endTime,
+      appointment_date: dateVal,
+      start_time: "10:00",
+      end_time: "10:15",
       appointment_type: "consultation",
       consultation_mode: "physical",
       status: "requested",
-      reason: reasonText,
-      notes: "Physical visit requested via WhatsApp",
+      reason: "Routine visit",
+      notes: "Physical visit requested via WhatsApp (date-only pilot)",
       cancellation_reason: null,
       created_by: null,
       is_demo: params.conversation.is_demo,
@@ -403,7 +473,7 @@ export function handlePatientBotInput(params: {
       clinic_id: params.clinic.id,
       user_id: null,
       title: "New physical appointment request",
-      body: `${params.patient.full_name} requested ${preferredDate} at ${startTime}.`,
+      body: `${params.patient.full_name} requested a visit on ${formatFullDisplayDate(dateVal)}.`,
       category: "appointment",
       is_read: false,
       link_url: "/dashboard/appointments",
@@ -414,9 +484,13 @@ export function handlePatientBotInput(params: {
     commitStore();
 
     return {
-      replyText: `Your physical visit request at ${params.clinic.name} for ${preferredDate} at ${startTime} is received (PENDING). The clinic desk will confirm your available slot shortly. Reply MENU anytime.`,
+      replyText: [
+        `Your visit request at *${params.clinic.name}* for *${formatFullDisplayDate(dateVal)}* is received (Pending).`,
+        `The clinic desk will confirm your visit shortly.`,
+      ].join("\n"),
       action: "physical_request_created",
       createdEntityId: apptId,
+      interactiveButtons: [{ id: "menu", title: "Menu" }],
     };
   }
 

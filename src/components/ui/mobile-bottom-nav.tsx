@@ -70,6 +70,7 @@ export function MobileBottomNav({
                 <Link
                   key={item.key}
                   href={item.href}
+                  prefetch={true}
                   onClick={item.onClick}
                   aria-label={item.label}
                   className={primaryCls}
@@ -120,6 +121,7 @@ export function MobileBottomNav({
               <Link
                 key={item.key}
                 href={item.href}
+                prefetch={true}
                 aria-current={isActive ? "page" : undefined}
                 className={classes}
               >

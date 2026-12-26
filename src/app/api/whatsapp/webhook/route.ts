@@ -76,6 +76,8 @@ interface MetaWebhookPayload {
           interactive?: {
             button_reply?: { title?: string };
             list_reply?: { title?: string };
+            /** Response returned when a patient submits a WhatsApp Flow (e.g. DatePicker). */
+            nfm_reply?: { response_json?: string; name?: string; body?: string };
           };
         }>;
         statuses?: Array<{
@@ -253,7 +255,27 @@ export async function POST(request: Request) {
       for (const message of val.messages ?? []) {
         if (!message.id || !message.from) continue;
         const contact = val.contacts?.find((c) => c.wa_id === message.from);
+        let flowDateText: string | undefined;
+        const nfmJson = message.interactive?.nfm_reply?.response_json;
+        if (nfmJson) {
+          try {
+            const parsedFlow = JSON.parse(nfmJson) as { visit_date?: string | number };
+            if (parsedFlow.visit_date !== undefined && parsedFlow.visit_date !== null) {
+              const rawVal = String(parsedFlow.visit_date).trim();
+              if (/^\d{4}-\d{2}-\d{2}$/.test(rawVal)) {
+                flowDateText = rawVal;
+              } else if (/^\d{10,15}$/.test(rawVal)) {
+                // Meta DatePicker returns epoch milliseconds (Convert to IST date string)
+                const ms = rawVal.length <= 10 ? Number(rawVal) * 1000 : Number(rawVal);
+                flowDateText = new Date(ms + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+              }
+            }
+          } catch {
+            // Leave undefined so fallback message text is used
+          }
+        }
         const bodyText =
+          flowDateText ??
           message.text?.body ??
           message.button?.text ??
           message.button?.payload ??
