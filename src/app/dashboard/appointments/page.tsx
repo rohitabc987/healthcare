@@ -14,7 +14,7 @@ export default async function AppointmentsPage() {
   if (!session) redirect("/login");
   if (!session.clinicId) redirect(session.role === "super_admin" ? "/admin" : "/login");
 
-  const [{ appointments }, patients, doctors] = await Promise.all([
+  const [{ appointments, callbacks }, patients, doctors] = await Promise.all([
     getCachedClinicAppointments(session.clinicId),
     getCachedClinicPatients(session.clinicId),
     getCachedClinicDoctors(session.clinicId),
@@ -23,6 +23,7 @@ export default async function AppointmentsPage() {
   return (
     <AppointmentsClient
       initialAppointments={appointments}
+      initialCallbacks={callbacks.filter((cb) => cb.status === "pending")}
       initialPatients={patients}
       initialDoctors={doctors}
     />

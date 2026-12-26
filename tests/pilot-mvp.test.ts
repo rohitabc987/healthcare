@@ -146,17 +146,16 @@ describe("Phase 8 — WhatsApp-First Clinic Pilot MVP Tests (7 Scenarios)", () =
     assert.equal(db.appointments[0].consultation_mode, "physical");
     assert.equal(db.appointments[0].status, "requested");
 
-    // Random unrecognized message -> polite fallback pointing to MENU (never silence)
+    // Random unrecognized message -> polite fallback with tappable Menu button (never silence)
     await sendIn("RAND", "asdfgh random text");
     const lastFallback = db.messages.filter((m) => m.direction === "outbound").at(-1);
     assert.ok(lastFallback?.body.includes("didn't understand"));
-    assert.ok(lastFallback?.body.includes("MENU"));
+    assert.ok(lastFallback?.body.toLowerCase().includes("menu"));
 
-    // Callback request flow
+    // Unified Contact Clinic request flow (1 tap logs pending request directly!)
     await sendIn("14", "MENU");
-    await sendIn("15", "3");
     const beforeCb = db.callback_requests.length;
-    await sendIn("16", "Tomorrow 5 PM");
+    await sendIn("15", "3");
     assert.equal(db.callback_requests.length, beforeCb + 1);
     assert.equal(db.callback_requests[0].status, "pending");
 
@@ -280,7 +279,14 @@ describe("Phase 8 — WhatsApp-First Clinic Pilot MVP Tests (7 Scenarios)", () =
       { signatureValid: true, rawPayload: {} }
     );
 
-    assert.ok(db.callback_requests.some((cb) => cb.preferred_time === "Today evening 6 PM"));
+    assert.ok(
+      db.callback_requests.some(
+        (cb) =>
+          cb.clinic_id === CLINIC_A &&
+          cb.status === "pending" &&
+          cb.preferred_time === "Requested via WhatsApp"
+      )
+    );
   });
 
   it("Test 8: WhatsApp OTP auth — mock hint, hash-only storage, lockout, single-use & Meta payload", async () => {

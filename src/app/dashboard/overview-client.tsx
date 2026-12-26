@@ -199,14 +199,27 @@ export function OverviewClient({
         </Button>
       </div>
 
-      {data.metrics.pendingPhysicalRequests > 0 && (
+      {(data.metrics.pendingPhysicalRequests > 0 ||
+        data.metrics.pendingCallbacks > 0) && (
         <div className="flex flex-wrap gap-2">
-          <Link href="/dashboard/appointments">
-            <Badge className="border-amber-200 bg-amber-50 px-3 py-1 text-xs text-amber-800 hover:bg-amber-100">
-              {data.metrics.pendingPhysicalRequests} pending appointment{" "}
-              {data.metrics.pendingPhysicalRequests === 1 ? "request" : "requests"}
-            </Badge>
-          </Link>
+          {data.metrics.pendingPhysicalRequests > 0 && (
+            <Link href="/dashboard/appointments">
+              <Badge className="border-amber-200 bg-amber-50 px-3 py-1 text-xs text-amber-800 hover:bg-amber-100">
+                {data.metrics.pendingPhysicalRequests} pending appointment{" "}
+                {data.metrics.pendingPhysicalRequests === 1 ? "request" : "requests"}
+              </Badge>
+            </Link>
+          )}
+          {data.metrics.pendingCallbacks > 0 && (
+            <Link href="/dashboard/appointments">
+              <Badge className="border-blue-200 bg-blue-50 px-3 py-1 text-xs text-blue-800 hover:bg-blue-100">
+                {data.metrics.pendingCallbacks} pending{" "}
+                {data.metrics.pendingCallbacks === 1
+                  ? "contact request"
+                  : "contact requests"}
+              </Badge>
+            </Link>
+          )}
         </div>
       )}
 

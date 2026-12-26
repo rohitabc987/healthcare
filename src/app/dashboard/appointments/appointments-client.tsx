@@ -9,6 +9,7 @@ import { Input, Label, Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import type {
   CachedAppointmentRow,
+  CachedCallbackRow,
   CachedDoctorOption,
   CachedPatientRow,
 } from "@/lib/cache/server-loaders";
@@ -23,10 +24,12 @@ const PAGE_SIZE = 20;
 
 export function AppointmentsClient({
   initialAppointments,
+  initialCallbacks,
   initialPatients,
   initialDoctors,
 }: {
   initialAppointments: CachedAppointmentRow[];
+  initialCallbacks: CachedCallbackRow[];
   initialPatients: CachedPatientRow[];
   initialDoctors: CachedDoctorOption[];
 }) {
@@ -48,6 +51,9 @@ export function AppointmentsClient({
   );
   const [hasMore, setHasMore] = React.useState(sortedInitial.length > PAGE_SIZE);
   const [loadingMore, setLoadingMore] = React.useState(false);
+  const [callbacks, setCallbacks] = React.useState<CachedCallbackRow[]>(
+    () => initialCallbacks.filter((cb) => cb.status === "pending")
+  );
   const [patients, setPatients] = React.useState<Array<{ id: string; full_name: string }>>(initialPatients);
   const [doctors, setDoctors] = React.useState<Array<{ id: string; full_name: string }>>(initialDoctors);
   const [statusFilter, setStatusFilter] = React.useState("");
@@ -96,11 +102,20 @@ export function AppointmentsClient({
   );
 
   const load = React.useCallback(async () => {
-    const [, pRes, dRes] = await Promise.all([
+    const [, pRes, dRes, cbRes] = await Promise.all([
       loadAppointments(0, false),
       fetch("/api/patients"),
       fetch("/api/doctors"),
+      fetch("/api/callbacks"),
     ]);
+    if (cbRes.ok) {
+      const cb = await cbRes.json();
+      setCallbacks(
+        ((cb.callbacks || []) as CachedCallbackRow[]).filter(
+          (r) => r.status === "pending"
+        )
+      );
+    }
     if (pRes.ok) {
       const p = await pRes.json();
       setPatients(p.patients || []);
@@ -161,6 +176,18 @@ export function AppointmentsClient({
     }
     showToast(`Marked appointment as ${status.replace("_", " ")}.`, "success");
     load();
+  }
+
+  async function markContactRequestDone(id: string) {
+    const res = await fetch("/api/callbacks", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, status: "completed" }),
+    });
+    if (res.ok) {
+      setCallbacks((prev) => prev.filter((r) => r.id !== id));
+      showToast("Marked contact request as done.", "success");
+    }
   }
 
   return (
@@ -413,6 +440,48 @@ export function AppointmentsClient({
             {loadingMore ? "Loading..." : "Show more"}
           </Button>
         </div>
+      )}
+
+      {/* Shown ONLY when patients have tapped Contact Clinic on WhatsApp */}
+      {callbacks.length > 0 && (
+        <section className="space-y-2.5 pt-2">
+          <div className="space-y-0.5">
+            <h2 className="text-base font-bold tracking-tight text-slate-900 sm:text-lg">
+              Contact Clinic Requests
+            </h2>
+            <p className="text-xs text-slate-500">
+              Patients waiting for a callback from the clinic desk.
+            </p>
+          </div>
+          <div className="divide-y divide-slate-200 border-y border-slate-200">
+            {callbacks.map((cb) => (
+              <div
+                key={cb.id}
+                className="flex items-center justify-between gap-3 py-3 text-xs"
+              >
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="text-sm font-semibold text-slate-900">
+                      {cb.patient_name}
+                    </span>
+                    <span className="font-mono text-xs text-slate-500">
+                      +{cb.patient_phone}
+                    </span>
+                  </div>
+                  <p className="text-slate-600">{cb.preferred_time}</p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => markContactRequestDone(cb.id)}
+                  className="shrink-0"
+                >
+                  Done
+                </Button>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
     </div>
   );

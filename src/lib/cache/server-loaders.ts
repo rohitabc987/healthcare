@@ -226,26 +226,35 @@ async function fetchClinicAppointmentsRaw(clinicId: string): Promise<{
   }
 
   const fsDb = getFirebaseAdminDb();
-  const [apptsSnap, doctors] = await Promise.all([
+  const [apptsSnap, cbSnap, doctors] = await Promise.all([
     fsDb.collection("appointments").where("clinic_id", "==", clinicId).get(),
+    fsDb.collection("callback_requests").where("clinic_id", "==", clinicId).get(),
     fetchClinicDoctorsRaw(clinicId),
   ]);
 
   const docMap = new Map(doctors.map((d) => [d.id, d.full_name]));
   const neededPatientIds = [
-    ...new Set(
-      apptsSnap.docs
+    ...new Set([
+      ...apptsSnap.docs
         .map((doc) => String(doc.data().patient_id || ""))
-        .filter(Boolean)
-    ),
+        .filter(Boolean),
+      ...cbSnap.docs
+        .filter((doc) => doc.data().status === "pending")
+        .map((doc) => String(doc.data().patient_id || ""))
+        .filter(Boolean),
+    ]),
   ];
-  const patNameMap = new Map<string, string>();
+  const patMap = new Map<string, { full_name: string; phone: string }>();
   for (let i = 0; i < neededPatientIds.length; i += 30) {
     const chunk = neededPatientIds.slice(i, i + 30);
     const docs = await fsDb.getAll(...chunk.map((pid) => fsDb.collection("patients").doc(pid)));
     for (const d of docs) {
       if (d.exists) {
-        patNameMap.set(d.id, String(d.data()?.full_name || "Patient"));
+        const data = d.data();
+        patMap.set(d.id, {
+          full_name: String(data?.full_name || "Patient"),
+          phone: String(data?.phone || ""),
+        });
       }
     }
   }
@@ -256,7 +265,7 @@ async function fetchClinicAppointmentsRaw(clinicId: string): Promise<{
         const a = doc.data() as Record<string, unknown>;
         return {
           id: doc.id,
-          patient_name: patNameMap.get(String(a.patient_id || "")) ?? "Patient",
+          patient_name: patMap.get(String(a.patient_id || ""))?.full_name ?? "Patient",
           doctor_name: docMap.get(String(a.doctor_id || "")) ?? "Doctor",
           appointment_date: String(a.appointment_date || ""),
           start_time: String(a.start_time || ""),
@@ -269,7 +278,19 @@ async function fetchClinicAppointmentsRaw(clinicId: string): Promise<{
         };
       })
       .sort((a, b) => b.appointment_date.localeCompare(a.appointment_date)),
-    callbacks: [],
+    callbacks: cbSnap.docs
+      .filter((doc) => doc.data().status === "pending")
+      .map((doc) => {
+        const cb = doc.data() as Record<string, unknown>;
+        const pat = patMap.get(String(cb.patient_id || ""));
+        return {
+          id: doc.id,
+          patient_name: pat?.full_name ?? "Patient",
+          patient_phone: pat?.phone ?? "",
+          preferred_time: String(cb.preferred_time || "Requested via WhatsApp"),
+          status: "pending" as const,
+        };
+      }),
   };
 }
 

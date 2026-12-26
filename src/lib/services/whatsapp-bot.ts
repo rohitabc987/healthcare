@@ -120,8 +120,78 @@ function buildDatePromptInteractive(): Pick<
 export const MAIN_MENU_BUTTONS: Array<{ id: string; title: string }> = [
   { id: "1", title: "My Follow-up" },
   { id: "2", title: "Book Appointment" },
-  { id: "3", title: "Doctor Callback" },
+  { id: "3", title: "Contact Clinic" },
 ];
+
+const MENU_ONLY_BUTTON: Array<{ id: string; title: string }> = [
+  { id: "menu", title: "Menu" },
+];
+
+function logContactClinicRequest(params: {
+  clinic: ClinicRecord;
+  patient: PatientRecord;
+  conversation: ConversationRecord;
+  preferredTime?: string;
+  nowIso: string;
+}): string {
+  const db = getStore();
+  const existingPending = db.callback_requests.find(
+    (cb) =>
+      cb.clinic_id === params.clinic.id &&
+      cb.patient_id === params.patient.id &&
+      cb.status === "pending"
+  );
+  if (existingPending) return existingPending.id;
+
+  const cbId = generateId();
+  db.callback_requests.unshift({
+    id: cbId,
+    clinic_id: params.clinic.id,
+    patient_id: params.patient.id,
+    preferred_time: params.preferredTime || "Requested via WhatsApp",
+    status: "pending",
+    notes: "Contact clinic requested via WhatsApp",
+    is_demo: params.conversation.is_demo,
+    created_at: params.nowIso,
+    updated_at: params.nowIso,
+  });
+
+  db.notifications.unshift({
+    id: generateId(),
+    clinic_id: params.clinic.id,
+    user_id: null,
+    title: "Clinic callback requested",
+    body: `${params.patient.full_name} tapped Contact Clinic on WhatsApp.`,
+    category: "callback",
+    is_read: false,
+    link_url: "/dashboard/appointments",
+    created_at: params.nowIso,
+  });
+
+  commitStore();
+  return cbId;
+}
+
+function buildContactClinicReply(params: {
+  clinic: ClinicRecord;
+  patient: PatientRecord;
+  conversation: ConversationRecord;
+  nowIso: string;
+}): BotReplyResult {
+  const cbId = logContactClinicRequest(params);
+  params.conversation.bot_state = { step: "idle", draft: {} };
+  return {
+    replyText: [
+      `*${params.clinic.name}*`,
+      `Address: ${params.clinic.address}`,
+      ``,
+      `Your request has been sent to the clinic desk. Our team will reach out to you shortly.`,
+    ].join("\n"),
+    action: "callback_created",
+    createdEntityId: cbId,
+    interactiveButtons: MENU_ONLY_BUTTON,
+  };
+}
 
 export function buildMainMenuMessage(clinicName: string): string {
   return [
@@ -268,16 +338,18 @@ export function handlePatientBotInput(params: {
       params.conversation.bot_state = { step: "idle", draft: {} };
       return {
         replyText:
-          "Okay! We will send you a polite reminder closer to your follow-up date. Reply MENU anytime.",
+          "Okay! We will send you a polite reminder closer to your follow-up date.",
         action: "remind_later",
+        interactiveButtons: MENU_ONLY_BUTTON,
       };
     }
     if (upper === "CONTACT CLINIC" || raw === contactKey) {
-      params.conversation.bot_state = { step: "idle", draft: {} };
-      return {
-        replyText: `Contact ${params.clinic.name}\nPhone: +${params.clinic.phone}\nAddress: ${params.clinic.address}\n\nReply MENU anytime.`,
-        action: "clinic_contact_sent",
-      };
+      return buildContactClinicReply({
+        clinic: params.clinic,
+        patient: params.patient,
+        conversation: params.conversation,
+        nowIso,
+      });
     }
   }
 
@@ -306,13 +378,17 @@ export function handlePatientBotInput(params: {
     };
   }
 
-  if (upper === "DOCTOR CALLBACK" || (state.step === "menu" && raw === "3")) {
-    params.conversation.bot_state = { step: "callback_time", draft: {} };
-    return {
-      replyText:
-        "Request Doctor Callback:\nPlease reply with a suitable callback date/time (e.g. Today 5:00 PM – 6:00 PM).",
-      action: "prompt_next_step",
-    };
+  if (
+    upper === "CONTACT CLINIC" ||
+    upper === "DOCTOR CALLBACK" ||
+    (state.step === "menu" && raw === "3")
+  ) {
+    return buildContactClinicReply({
+      clinic: params.clinic,
+      patient: params.patient,
+      conversation: params.conversation,
+      nowIso,
+    });
   }
 
   if (state.step === "menu" && raw === "4") {
@@ -331,15 +407,17 @@ export function handlePatientBotInput(params: {
       ].join("\n"),
       action: "portal_link_sent",
       createdEntityId: link.token,
+      interactiveButtons: MENU_ONLY_BUTTON,
     };
   }
 
   if (state.step === "menu" && raw === "5") {
-    params.conversation.bot_state = { step: "idle", draft: {} };
-    return {
-      replyText: `Contact ${params.clinic.name}\nPhone: +${params.clinic.phone}\nAddress: ${params.clinic.address}\n\nReply MENU anytime.`,
-      action: "clinic_contact_sent",
-    };
+    return buildContactClinicReply({
+      clinic: params.clinic,
+      patient: params.patient,
+      conversation: params.conversation,
+      nowIso,
+    });
   }
 
   // Online consultation multi-step capture
@@ -525,16 +603,17 @@ export function handlePatientBotInput(params: {
     commitStore();
 
     return {
-      replyText: `Got it! Your callback request (${raw.slice(0, 100)}) has been sent to ${params.clinic.name}. Reply MENU anytime.`,
+      replyText: `Got it! Your request (${raw.slice(0, 100)}) has been sent to ${params.clinic.name}. Our team will reach out shortly.`,
       action: "callback_created",
       createdEntityId: cbId,
+      interactiveButtons: MENU_ONLY_BUTTON,
     };
   }
 
   // Safe polite fallback for random / unrecognized messages (never give medical advice)
   return {
-    replyText: `Sorry, I didn't understand that message.\n\nTap *Menu* below (or reply *MENU*) to view options for *${params.clinic.name}*.\nReply *STOP* anytime to pause reminders.`,
+    replyText: `Sorry, I didn't understand that message.\n\nTap *Menu* below to see options for *${params.clinic.name}*.\nReply *STOP* anytime to pause reminders.`,
     action: "menu_shown",
-    interactiveButtons: [{ id: "menu", title: "Menu" }],
+    interactiveButtons: MENU_ONLY_BUTTON,
   };
 }
