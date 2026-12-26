@@ -126,7 +126,9 @@ describe("Phase 8 — WhatsApp-First Clinic Pilot MVP Tests (7 Scenarios)", () =
     const db = getStore();
     const lastAfterMenu = db.messages.filter((m) => m.direction === "outbound").at(-1);
     assert.ok(lastAfterMenu?.body.includes("1. My Follow-up"));
-    assert.ok(lastAfterMenu?.body.includes("5. Contact Clinic"));
+    assert.ok(lastAfterMenu?.body.includes("3. Request Doctor Callback"));
+    assert.ok(!lastAfterMenu?.body.includes("4. My Health Records"));
+    assert.ok(!lastAfterMenu?.body.includes("5. Contact Clinic"));
 
     // Option 1 -> My Follow-up (pilot physical-only: NO Online Consultation option)
     await sendIn("2", "1");

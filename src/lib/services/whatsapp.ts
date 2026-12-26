@@ -12,6 +12,7 @@ import {
 import {
   buildMainMenuMessage,
   handlePatientBotInput,
+  MAIN_MENU_BUTTONS,
 } from "./whatsapp-bot";
 import type {
   ClinicRecord,
@@ -454,6 +455,7 @@ export async function processInboundWhatsAppMessage(
       toPhone: normalizedFrom,
       messageType: "text",
       body: confirmedBody,
+      interactiveButtons: MAIN_MENU_BUTTONS,
       phoneNumberId: clinic.whatsapp_phone_number_id,
       forceDemo: msg.isDemo,
     });
@@ -550,6 +552,7 @@ export async function processInboundWhatsAppMessage(
         toPhone: normalizedFrom,
         messageType: "text",
         body: botReply.replyText,
+        interactiveButtons: botReply.interactiveButtons,
         phoneNumberId: clinic.whatsapp_phone_number_id,
         forceDemo: msg.isDemo,
       });

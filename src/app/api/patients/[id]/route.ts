@@ -37,6 +37,7 @@ export async function GET(
     const { id } = await params;
 
     await hydratePilotDb([
+      "clinics",
       "patients",
       "clinic_patients",
       "patient_consents",
@@ -47,6 +48,7 @@ export async function GET(
       "messages",
     ]);
     const db = getStore();
+    const clinic = db.clinics.find((c) => c.id === clinicId) ?? null;
     const link = db.clinic_patients.find(
       (cp) => cp.clinic_id === clinicId && cp.patient_id === id
     );
@@ -90,6 +92,7 @@ export async function GET(
       .slice(0, 20);
 
     return NextResponse.json({
+      clinic: clinic ? { name: clinic.name, city: clinic.city } : null,
       patient: sanitizePatientForClinic(patient as unknown as Record<string, unknown>),
       clinicPatient: link,
       consents,
@@ -115,6 +118,7 @@ export async function PATCH(
     const { id } = await params;
 
     await hydratePilotDb([
+      "clinics",
       "patients",
       "clinic_patients",
       "patient_consents",
@@ -125,6 +129,7 @@ export async function PATCH(
       "messages",
     ]);
     const db = getStore();
+    const clinic = db.clinics.find((c) => c.id === clinicId) ?? null;
     const link = db.clinic_patients.find(
       (cp) => cp.clinic_id === clinicId && cp.patient_id === id
     );
@@ -183,6 +188,7 @@ export async function PATCH(
     await flushPilotDb(["patients", "clinic_patients", "audit_logs"]);
 
     return NextResponse.json({
+      clinic: clinic ? { name: clinic.name, city: clinic.city } : null,
       patient: sanitizePatientForClinic(patient as unknown as Record<string, unknown>),
       clinicPatient: link,
     });

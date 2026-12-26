@@ -26,16 +26,20 @@ export function buildWelcomeMessage(params: {
   ].join("\n");
 }
 
+export const MAIN_MENU_BUTTONS: Array<{ id: string; title: string }> = [
+  { id: "1", title: "My Follow-up" },
+  { id: "2", title: "Book Appointment" },
+  { id: "3", title: "Doctor Callback" },
+];
+
 export function buildMainMenuMessage(clinicName: string): string {
   return [
-    `${APP_BRAND.name} — ${clinicName}`,
-    `Please reply with a number:`,
+    `*${APP_BRAND.name} — ${clinicName}*`,
+    `Please tap an option below:`,
     ``,
     `1. My Follow-up`,
     `2. Book Appointment`,
     `3. Request Doctor Callback`,
-    `4. My Health Records`,
-    `5. Contact Clinic`,
   ].join("\n");
 }
 
@@ -84,11 +88,7 @@ export function handlePatientBotInput(params: {
     return {
       replyText: buildMainMenuMessage(params.clinic.name),
       action: "menu_shown",
-      interactiveButtons: [
-        { id: "1", title: "My Follow-up" },
-        { id: "2", title: "Book Appointment" },
-        { id: "3", title: "Doctor Callback" },
-      ],
+      interactiveButtons: MAIN_MENU_BUTTONS,
     };
   }
 
@@ -127,7 +127,17 @@ export function handlePatientBotInput(params: {
             `3. Contact Clinic`,
           ]),
     ];
-    return { replyText: lines.join("\n"), action: "followup_shown" };
+    return {
+      replyText: lines.join("\n"),
+      action: "followup_shown",
+      interactiveButtons: PILOT_FEATURES.onlineConsultations
+        ? undefined
+        : [
+            { id: "1", title: "Book Physical Visit" },
+            { id: "2", title: "Remind Me Later" },
+            { id: "3", title: "Contact Clinic" },
+          ],
+    };
   }
 
   // Sub-menu: inside My Follow-up or Book Appointment
@@ -145,7 +155,7 @@ export function handlePatientBotInput(params: {
     const physicalKey = PILOT_FEATURES.onlineConsultations ? "2" : "1";
     const remindKey = PILOT_FEATURES.onlineConsultations ? "3" : "2";
     const contactKey = PILOT_FEATURES.onlineConsultations ? "4" : "3";
-    if (raw === physicalKey) {
+    if (upper === "BOOK PHYSICAL VISIT" || raw === physicalKey) {
       params.conversation.bot_state = { step: "physical_date", draft: {} };
       return {
         replyText:
@@ -155,7 +165,7 @@ export function handlePatientBotInput(params: {
         action: "prompt_next_step",
       };
     }
-    if (raw === remindKey) {
+    if (upper === "REMIND ME LATER" || raw === remindKey) {
       params.conversation.bot_state = { step: "idle", draft: {} };
       return {
         replyText:
@@ -163,7 +173,7 @@ export function handlePatientBotInput(params: {
         action: "remind_later",
       };
     }
-    if (raw === contactKey) {
+    if (upper === "CONTACT CLINIC" || raw === contactKey) {
       params.conversation.bot_state = { step: "idle", draft: {} };
       return {
         replyText: `Contact ${params.clinic.name}\nPhone: +${params.clinic.phone}\nAddress: ${params.clinic.address}\n\nReply MENU anytime.`,
@@ -172,11 +182,11 @@ export function handlePatientBotInput(params: {
     }
   }
 
-  if (state.step === "menu" && raw === "2") {
+  if (upper === "BOOK APPOINTMENT" || (state.step === "menu" && raw === "2")) {
     params.conversation.bot_state = { step: "followup_menu", draft: {} };
     return {
       replyText: [
-        `Book Appointment at ${params.clinic.name}`,
+        `*Book Appointment — ${params.clinic.name}*`,
         ...(PILOT_FEATURES.onlineConsultations
           ? [
               `1. Request Online Consultation`,
@@ -191,10 +201,17 @@ export function handlePatientBotInput(params: {
             ]),
       ].join("\n"),
       action: "prompt_next_step",
+      interactiveButtons: PILOT_FEATURES.onlineConsultations
+        ? undefined
+        : [
+            { id: "1", title: "Book Physical Visit" },
+            { id: "2", title: "Remind Me Later" },
+            { id: "3", title: "Contact Clinic" },
+          ],
     };
   }
 
-  if (state.step === "menu" && raw === "3") {
+  if (upper === "DOCTOR CALLBACK" || (state.step === "menu" && raw === "3")) {
     params.conversation.bot_state = { step: "callback_time", draft: {} };
     return {
       replyText:
@@ -442,7 +459,8 @@ export function handlePatientBotInput(params: {
 
   // Safe polite fallback for random / unrecognized messages (never give medical advice)
   return {
-    replyText: `Sorry, I didn't understand that message.\n\nReply *MENU* to see your options for *${params.clinic.name}* (or reply *STOP* anytime to pause reminders).`,
+    replyText: `Sorry, I didn't understand that message.\n\nTap *Menu* below (or reply *MENU*) to view options for *${params.clinic.name}*.\nReply *STOP* anytime to pause reminders.`,
     action: "menu_shown",
+    interactiveButtons: [{ id: "menu", title: "Menu" }],
   };
 }

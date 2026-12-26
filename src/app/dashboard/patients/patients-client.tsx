@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Check, ChevronDown, ChevronRight, Clock, Download, Plus, Search, ShieldOff, ShieldCheck, X } from "lucide-react";
+import { CalendarPlus, Check, ChevronDown, ChevronRight, Clock, Download, MessageSquare, Pencil, Plus, RefreshCw, Search, ShieldOff, ShieldCheck, X } from "lucide-react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
@@ -87,6 +87,7 @@ function ConsentMark({ status }: { status: string }) {
 }
 
 interface PatientDetail {
+  clinic?: { name: string; city: string } | null;
   patient: { id: string; health_id?: string | null; full_name: string; phone: string; age: number | null; gender: string | null; city: string | null; email: string | null };
   clinicPatient: { clinic_patient_code: string; registered_via: string; onboarding_state: string; administrative_notes: string | null };
   consents: Array<{ channel: string; status: string; updated_at: string }>;
@@ -110,8 +111,30 @@ export function PatientsClient({
   const [showAdd, setShowAdd] = React.useState(false);
   const [showOptionalDetails, setShowOptionalDetails] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
+  const [refreshing, setRefreshing] = React.useState(false);
   const [formErrors, setFormErrors] = React.useState<Record<string, string>>({});
   const [detail, setDetail] = React.useState<PatientDetail | null>(null);
+  const [editingDetail, setEditingDetail] = React.useState(false);
+  const [savingEdit, setSavingEdit] = React.useState(false);
+  const [editForm, setEditForm] = React.useState({
+    fullName: "",
+    phone: "",
+    age: "",
+    gender: "male",
+    city: "",
+    email: "",
+    administrativeNotes: "",
+  });
+  const [addingFollowup, setAddingFollowup] = React.useState(false);
+  const [quickFollowupPatient, setQuickFollowupPatient] =
+    React.useState<CachedPatientRow | null>(null);
+  const [savingFu, setSavingFu] = React.useState(false);
+  const [sendingWaPrompt, setSendingWaPrompt] = React.useState(false);
+  const [fuForm, setFuForm] = React.useState({
+    doctorId: initialDoctors[0]?.id || "",
+    followupDate: addDaysIsoDate(todayIsoDate(), 7),
+    reasonSummary: "",
+  });
   const [form, setForm] = React.useState({
     fullName: "",
     phone: "",
@@ -161,10 +184,11 @@ export function PatientsClient({
   // Skip initial fetch because data was loaded & cached on the server!
   const didMount = React.useRef(false);
 
-  const load = React.useCallback(async (searchQuery?: string) => {
+  const load = React.useCallback(async (searchQuery?: string, forceRefresh = false) => {
     const query = (searchQuery ?? q).trim();
     const params = new URLSearchParams();
     if (query) params.set("q", query);
+    if (forceRefresh) params.set("refresh", "1");
     const [res, dRes] = await Promise.all([
       fetch(`/api/patients?${params.toString()}`),
       fetch("/api/doctors"),
@@ -193,14 +217,147 @@ export function PatientsClient({
     return () => clearTimeout(t);
   }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function openDetail(id: string) {
+  const pendingQrPatients = React.useMemo(
+    () =>
+      patients.filter(
+        (p) => p.registered_via === "whatsapp_qr" && p.pending_followups === 0
+      ),
+    [patients]
+  );
+
+  const openQuickFollowup = React.useCallback(
+    (patient: CachedPatientRow) => {
+      setFuForm({
+        doctorId: doctors[0]?.id || initialDoctors[0]?.id || "",
+        followupDate: addDaysIsoDate(todayIsoDate(), 7),
+        reasonSummary: "",
+      });
+      setQuickFollowupPatient(patient);
+    },
+    [doctors, initialDoctors]
+  );
+
+  async function handleSaveQuickFollowup(e: React.FormEvent) {
+    e.preventDefault();
+    if (!quickFollowupPatient) return;
+    setSavingFu(true);
+    try {
+      const res = await fetch("/api/followups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          patientId: quickFollowupPatient.id,
+          doctorId: fuForm.doctorId,
+          followupDate: fuForm.followupDate,
+          reasonSummary: fuForm.reasonSummary.trim() || "Follow-up visit",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        showToast(json.error || "Could not schedule follow-up.", "error");
+        return;
+      }
+      showToast(
+        `Follow-up scheduled for ${quickFollowupPatient.full_name} & reminder queued.`,
+        "success"
+      );
+      setQuickFollowupPatient(null);
+      await load();
+    } finally {
+      setSavingFu(false);
+    }
+  }
+
+  async function openDetail(
+    id: string,
+    options?: { openEdit?: boolean; openFollowup?: boolean }
+  ) {
     const res = await fetch(`/api/patients/${id}`);
-    const json = await res.json();
+    const json = (await res.json()) as PatientDetail & { error?: string };
     if (!res.ok) {
       showToast(json.error || "Failed to load patient profile.", "error");
       return;
     }
     setDetail(json);
+    setEditForm({
+      fullName: json.patient.full_name || "",
+      phone: json.patient.phone ? `+${json.patient.phone}` : "",
+      age: json.patient.age != null ? String(json.patient.age) : "",
+      gender: json.patient.gender || "male",
+      city: json.patient.city || "",
+      email: json.patient.email || "",
+      administrativeNotes: json.clinicPatient.administrative_notes || "",
+    });
+    setFuForm({
+      doctorId: doctors[0]?.id || initialDoctors[0]?.id || "",
+      followupDate: addDaysIsoDate(todayIsoDate(), 7),
+      reasonSummary: "",
+    });
+    setEditingDetail(Boolean(options?.openEdit));
+    setAddingFollowup(
+      Boolean(options?.openFollowup && json.clinicalRecordsVisible)
+    );
+  }
+
+  async function handleSaveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!detail) return;
+    setSavingEdit(true);
+    try {
+      const res = await fetch(`/api/patients/${detail.patient.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: editForm.fullName.trim(),
+          phone: editForm.phone.trim(),
+          age: editForm.age.trim() ? Number(editForm.age) : null,
+          gender: editForm.gender || null,
+          city: editForm.city.trim() || null,
+          email: editForm.email.trim() || "",
+          administrativeNotes: editForm.administrativeNotes.trim() || null,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        showToast(json.error || "Could not update patient details.", "error");
+        return;
+      }
+      showToast("Patient details updated.", "success");
+      setEditingDetail(false);
+      await load();
+      await openDetail(detail.patient.id);
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function handleAddFollowupFromDrawer(e: React.FormEvent) {
+    e.preventDefault();
+    if (!detail) return;
+    setSavingFu(true);
+    try {
+      const res = await fetch("/api/followups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          patientId: detail.patient.id,
+          doctorId: fuForm.doctorId,
+          followupDate: fuForm.followupDate,
+          reasonSummary: fuForm.reasonSummary.trim() || "Follow-up visit",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        showToast(json.error || "Could not schedule follow-up.", "error");
+        return;
+      }
+      showToast("Follow-up scheduled & WhatsApp reminder queued.", "success");
+      setAddingFollowup(false);
+      await load();
+      await openDetail(detail.patient.id);
+    } finally {
+      setSavingFu(false);
+    }
   }
 
   async function handleAdd(e: React.FormEvent) {
@@ -303,6 +460,43 @@ export function PatientsClient({
     openDetail(patientId);
   }
 
+  async function sendWhatsAppConsentPrompt() {
+    if (!detail) return;
+    setSendingWaPrompt(true);
+    try {
+      const clinicName = detail.clinic?.name || "our clinic";
+      const clinicCity = detail.clinic?.city || "your city";
+      const res = await fetch("/api/whatsapp/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          patientId: detail.patient.id,
+          messageType: "template",
+          templateName: "clinic_association_confirm",
+          templateParams: [clinicName, clinicCity],
+          body: `Please confirm connecting your WhatsApp number with ${clinicName}, ${clinicCity} for appointment and follow-up updates.`,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        showToast(json.error || "Could not send WhatsApp prompt.", "error");
+        return;
+      }
+      showToast("WhatsApp confirmation prompt sent to patient.", "success");
+    } finally {
+      setSendingWaPrompt(false);
+    }
+  }
+
+  async function handleRefresh() {
+    setRefreshing(true);
+    try {
+      await load(q, true);
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
@@ -314,15 +508,29 @@ export function PatientsClient({
             Manage patients and records.
           </p>
         </div>
-        <Button
-          size="sm"
-          onClick={openAddModal}
-          className="shrink-0 whitespace-nowrap sm:h-10 sm:px-4"
-        >
-          <Plus className="h-4 w-4" />
-          <span className="sm:hidden">Add</span>
-          <span className="hidden sm:inline">Add Patient</span>
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={refreshing}
+            onClick={handleRefresh}
+            aria-label="Refresh patient list"
+            title="Refresh"
+            className="h-9 w-9 shrink-0 rounded-full p-0 sm:h-10 sm:w-10"
+          >
+            <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+          </Button>
+          <Button
+            size="sm"
+            onClick={openAddModal}
+            className="shrink-0 whitespace-nowrap sm:h-10 sm:px-4"
+          >
+            <Plus className="h-4 w-4" />
+            <span className="sm:hidden">Add</span>
+            <span className="hidden sm:inline">Add Patient</span>
+          </Button>
+        </div>
       </div>
 
       {manualNotice && (
@@ -337,6 +545,30 @@ export function PatientsClient({
           >
             Dismiss
           </button>
+        </div>
+      )}
+
+      {pendingQrPatients.length > 0 && (
+        <div className="rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-xs text-sky-950">
+          <p className="font-semibold text-sky-900">
+            New WhatsApp QR{" "}
+            {pendingQrPatients.length === 1 ? "patient" : "patients"} waiting for
+            follow-up date
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {pendingQrPatients.slice(0, 5).map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => openQuickFollowup(p)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-sky-300 bg-white px-3 py-1 text-xs font-medium text-sky-900 shadow-sm transition hover:bg-sky-100"
+              >
+                <CalendarPlus className="h-3.5 w-3.5 text-sky-600" />
+                <span>{p.full_name}</span>
+                <span className="text-sky-600">· Set follow-up</span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -481,9 +713,9 @@ export function PatientsClient({
                       <p className="text-xs font-semibold text-slate-800">
                         Optional Details
                       </p>
-                      <p className="text-xs text-slate-500">
+                      {/* <p className="text-xs text-slate-500">
                         Age, gender, city, email, notes
-                      </p>
+                      </p> */}
                     </div>
                     <ChevronDown
                       className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${showOptionalDetails ? "rotate-180" : ""
@@ -586,7 +818,7 @@ export function PatientsClient({
                     }
                   />
                   <span>
-                    Patient granted consent for WhatsApp appointment &amp; follow-up reminders
+                    Patient granted consent for WhatsApp
                   </span>
                 </label>
               </div>
@@ -633,11 +865,18 @@ export function PatientsClient({
           {/* Mobile flat list (no outer card/background to save horizontal space) */}
           <div className="divide-y divide-slate-200 border-y border-slate-200 md:hidden">
             {patients.map((p) => (
-              <button
+              <div
                 key={p.id}
-                type="button"
                 onClick={() => openDetail(p.id)}
-                className="flex w-full items-center justify-between gap-3 py-3 text-left transition active:bg-slate-100"
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    openDetail(p.id);
+                  }
+                }}
+                className="flex w-full cursor-pointer items-center justify-between gap-2 py-3 text-left transition active:bg-slate-100"
               >
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -657,11 +896,32 @@ export function PatientsClient({
                     </span>
                   </div>
                 </div>
-                <ChevronRight
-                  className="h-4.5 w-4.5 shrink-0 text-slate-400"
-                  aria-hidden="true"
-                />
-              </button>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openQuickFollowup(p);
+                    }}
+                    aria-label={`Schedule follow-up for ${p.full_name}`}
+                    title="Schedule follow-up"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-200/70 hover:text-blue-600"
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openDetail(p.id);
+                    }}
+                    aria-label={`Open ${p.full_name}`}
+                    className="inline-flex h-8 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-900"
+                  >
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
             ))}
           </div>
 
@@ -704,17 +964,31 @@ export function PatientsClient({
                       <ConsentMark status={p.whatsapp_consent} />
                     </td>
                     <td className="py-3 pl-3 text-right">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openDetail(p.id);
-                        }}
-                        aria-label={`Open ${p.full_name}`}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900"
-                      >
-                        <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                      </button>
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openQuickFollowup(p);
+                          }}
+                          aria-label={`Schedule follow-up for ${p.full_name}`}
+                          title="Schedule follow-up"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-200/70 hover:text-blue-600"
+                        >
+                          <Pencil className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openDetail(p.id);
+                          }}
+                          aria-label={`Open ${p.full_name}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900"
+                        >
+                          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -724,27 +998,274 @@ export function PatientsClient({
         </>
       )}
 
-      {detail && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40">
-          <div className="flex h-full w-full max-w-lg flex-col bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">{detail.patient.full_name}</h2>
-                <p className="text-xs text-slate-500">
-                  {detail.clinicPatient.clinic_patient_code}
-                  {detail.patient.health_id ? ` · ${detail.patient.health_id}` : ""} · +{detail.patient.phone}
+      {/* Quick Schedule Follow-up Popup Modal (opens from row Pencil icon) */}
+      {quickFollowupPatient && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="quick-followup-title"
+        >
+          <div className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+              <div className="min-w-0">
+                <h2
+                  id="quick-followup-title"
+                  className="text-base font-bold text-slate-900 sm:text-lg"
+                >
+                  Schedule Follow-up
+                </h2>
+                <p className="truncate text-xs text-slate-500">
+                  {quickFollowupPatient.full_name} ·{" "}
+                  {quickFollowupPatient.clinic_patient_code} · +
+                  {quickFollowupPatient.phone}
                 </p>
               </div>
               <button
-                onClick={() => setDetail(null)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
-                aria-label="Close patient details"
+                type="button"
+                onClick={() => setQuickFollowupPatient(null)}
+                className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+                aria-label="Close schedule follow-up modal"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
+            <form
+              onSubmit={handleSaveQuickFollowup}
+              className="flex flex-1 flex-col overflow-y-auto"
+            >
+              <div className="space-y-3.5 p-5">
+                <div>
+                  <Label htmlFor="qf-doctor">
+                    Doctor
+                    <Req />
+                  </Label>
+                  <Select
+                    id="qf-doctor"
+                    required
+                    value={fuForm.doctorId}
+                    onChange={(e) =>
+                      setFuForm({ ...fuForm, doctorId: e.target.value })
+                    }
+                  >
+                    {doctors.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.full_name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="qf-date">
+                    Follow-up Date
+                    <Req />
+                  </Label>
+                  <Input
+                    id="qf-date"
+                    type="date"
+                    required
+                    value={fuForm.followupDate}
+                    onChange={(e) =>
+                      setFuForm({ ...fuForm, followupDate: e.target.value })
+                    }
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="qf-summary">
+                    Summary
+                    <Req />
+                  </Label>
+                  <Input
+                    id="qf-summary"
+                    required
+                    placeholder="e.g. 7-day routine review"
+                    value={fuForm.reasonSummary}
+                    onChange={(e) =>
+                      setFuForm({ ...fuForm, reasonSummary: e.target.value })
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col-reverse gap-2 border-t border-slate-200 bg-slate-50/60 px-5 py-3.5 sm:flex-row sm:justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setQuickFollowupPatient(null)}
+                  disabled={savingFu}
+                  className="w-full sm:w-auto"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={savingFu}
+                  className="w-full sm:w-auto"
+                >
+                  {savingFu ? "Scheduling..." : "Save Follow-up"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {detail && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40">
+          <div className="flex h-full w-full max-w-lg flex-col bg-white shadow-2xl">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-6 py-4">
+              <div className="min-w-0">
+                <h2 className="truncate text-lg font-bold text-slate-900">
+                  {detail.patient.full_name}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  {detail.clinicPatient.clinic_patient_code}
+                  {detail.patient.health_id ? ` · ${detail.patient.health_id}` : ""} · +{detail.patient.phone}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setEditingDetail((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+                  aria-label="Edit patient details"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  Edit
+                </button>
+                <button
+                  onClick={() => {
+                    setDetail(null);
+                    setEditingDetail(false);
+                    setAddingFollowup(false);
+                  }}
+                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                  aria-label="Close patient details"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
             <div className="flex-1 space-y-5 overflow-y-auto p-6 text-sm">
+              {editingDetail && (
+                <form
+                  onSubmit={handleSaveEdit}
+                  className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/40 p-4"
+                >
+                  <p className="text-xs font-semibold uppercase tracking-wider text-blue-900">
+                    Edit Patient Details
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="sm:col-span-2">
+                      <Label htmlFor="ed-name">
+                        Full Name
+                        <Req />
+                      </Label>
+                      <Input
+                        id="ed-name"
+                        required
+                        value={editForm.fullName}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, fullName: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <Label htmlFor="ed-phone">
+                        Phone / WhatsApp
+                        <Req />
+                      </Label>
+                      <Input
+                        id="ed-phone"
+                        required
+                        value={editForm.phone}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, phone: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="ed-age">Age</Label>
+                      <Input
+                        id="ed-age"
+                        type="number"
+                        min={0}
+                        max={130}
+                        value={editForm.age}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, age: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="ed-gender">Gender</Label>
+                      <Select
+                        id="ed-gender"
+                        value={editForm.gender}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, gender: e.target.value })
+                        }
+                      >
+                        <option value="male">Male</option>
+                        <option value="female">Female</option>
+                        <option value="other">Other</option>
+                        <option value="prefer_not_to_say">Prefer not to say</option>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label htmlFor="ed-city">City</Label>
+                      <Input
+                        id="ed-city"
+                        value={editForm.city}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, city: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="ed-email">Email</Label>
+                      <Input
+                        id="ed-email"
+                        type="email"
+                        value={editForm.email}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, email: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <Label htmlFor="ed-notes">Administrative Notes</Label>
+                      <Textarea
+                        id="ed-notes"
+                        rows={2}
+                        value={editForm.administrativeNotes}
+                        onChange={(e) =>
+                          setEditForm({
+                            ...editForm,
+                            administrativeNotes: e.target.value,
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setEditingDetail(false)}
+                      disabled={savingEdit}
+                    >
+                      Cancel
+                    </Button>
+                    <Button type="submit" size="sm" disabled={savingEdit}>
+                      {savingEdit ? "Saving..." : "Save Changes"}
+                    </Button>
+                  </div>
+                </form>
+              )}
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   WhatsApp Consent Control
@@ -754,7 +1275,16 @@ export function PatientsClient({
                     Status:{" "}
                     {detail.consents.find((c) => c.channel === "whatsapp")?.status || "pending"}
                   </span>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={sendingWaPrompt}
+                      onClick={sendWhatsAppConsentPrompt}
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" />
+                      {sendingWaPrompt ? "Sending..." : "Send WA Prompt"}
+                    </Button>
                     <Button
                       size="sm"
                       variant="secondary"
@@ -792,9 +1322,102 @@ export function PatientsClient({
               </div>
 
               <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Follow-up History
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Follow-up History
+                  </h3>
+                  {detail.clinicalRecordsVisible && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={addingFollowup ? "outline" : "default"}
+                      onClick={() => setAddingFollowup((v) => !v)}
+                    >
+                      <CalendarPlus className="h-3.5 w-3.5" />
+                      {addingFollowup ? "Close" : "Set Follow-up"}
+                    </Button>
+                  )}
+                </div>
+
+                {addingFollowup && detail.clinicalRecordsVisible && (
+                  <form
+                    onSubmit={handleAddFollowupFromDrawer}
+                    className="mt-3 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4"
+                  >
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <Label htmlFor="dr-fu-doctor">
+                          Doctor
+                          <Req />
+                        </Label>
+                        <Select
+                          id="dr-fu-doctor"
+                          required
+                          value={fuForm.doctorId}
+                          onChange={(e) =>
+                            setFuForm({ ...fuForm, doctorId: e.target.value })
+                          }
+                        >
+                          {doctors.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.full_name}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+                      <div>
+                        <Label htmlFor="dr-fu-date">
+                          Follow-up Date
+                          <Req />
+                        </Label>
+                        <Input
+                          id="dr-fu-date"
+                          type="date"
+                          required
+                          value={fuForm.followupDate}
+                          onChange={(e) =>
+                            setFuForm({ ...fuForm, followupDate: e.target.value })
+                          }
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <Label htmlFor="dr-fu-summary">
+                          Summary
+                          <Req />
+                        </Label>
+                        <Input
+                          id="dr-fu-summary"
+                          required
+                          placeholder="e.g. 7-day routine review"
+                          value={fuForm.reasonSummary}
+                          onChange={(e) =>
+                            setFuForm({ ...fuForm, reasonSummary: e.target.value })
+                          }
+                        />
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setAddingFollowup(false)}
+                        disabled={savingFu}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="submit"
+                        size="sm"
+                        variant="secondary"
+                        disabled={savingFu}
+                      >
+                        {savingFu ? "Scheduling..." : "Save Follow-up"}
+                      </Button>
+                    </div>
+                  </form>
+                )}
+
                 {!detail.clinicalRecordsVisible && (
                   <p className="mt-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
                     Sensitive clinical notes are hidden for Receptionist accounts.
@@ -814,6 +1437,9 @@ export function PatientsClient({
                       )}
                     </li>
                   ))}
+                  {detail.followups.length === 0 && (
+                    <p className="text-xs text-slate-500">No follow-ups scheduled yet.</p>
+                  )}
                 </ul>
               </div>
             </div>

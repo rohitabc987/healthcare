@@ -10,6 +10,7 @@ import {
 import { APP_BRAND } from "@/lib/constants";
 import { getServerConfig } from "@/lib/env";
 import { getFirebaseAdminDb } from "@/lib/firebase/admin";
+import { invalidateClinicCache } from "@/lib/cache/server-cache";
 import { getCachedClinicPatients } from "@/lib/cache/server-loaders";
 import { commitStore, flushPilotDb, getStore, hydratePilotDb } from "@/lib/repositories";
 import { chunkForInQuery, setScopedCollection } from "@/lib/repositories/firestore-sync";
@@ -45,6 +46,9 @@ export async function GET(request: Request) {
     const clinicId = requireClinicContext(session);
     const url = new URL(request.url);
     const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+    if (url.searchParams.get("refresh") === "1") {
+      invalidateClinicCache(clinicId);
+    }
 
     const allPatients = await getCachedClinicPatients(clinicId);
     const patients = q
